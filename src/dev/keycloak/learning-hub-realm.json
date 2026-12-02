@@ -50,7 +50,7 @@
     "id": "f969fb0e-3cc1-4753-8369-645f4cff8c30",
     "name": "default-roles-learning-hub",
     "description": "${role_default-roles}",
-    "composite": false,
+    "composite": true,
     "clientRole": false,
     "containerId": "6f1a7871-2e5f-4c1c-830b-eb423400c153"
   },
@@ -2253,9 +2253,16 @@
         "id": "f969fb0e-3cc1-4753-8369-645f4cff8c30",
         "name": "default-roles-learning-hub",
         "description": "${role_default-roles}",
-        "composite": false,
+        "composite": true,
         "clientRole": false,
-        "containerId": "6f1a7871-2e5f-4c1c-830b-eb423400c153"
+        "containerId": "6f1a7871-2e5f-4c1c-830b-eb423400c153",
+        "composites": {
+          "realm": [
+            "offline_access",
+            "uma_authorization",
+            "user"
+          ]
+        }
       },
       {
         "name": "user",
@@ -2267,6 +2274,20 @@
       {
         "name": "admin",
         "description": "Account administration",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "6f1a7871-2e5f-4c1c-830b-eb423400c153"
+      },
+      {
+        "name": "offline_access",
+        "description": "${role_offline-access}",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "6f1a7871-2e5f-4c1c-830b-eb423400c153"
+      },
+      {
+        "name": "uma_authorization",
+        "description": "${role_uma_authorization}",
         "composite": false,
         "clientRole": false,
         "containerId": "6f1a7871-2e5f-4c1c-830b-eb423400c153"
