@@ -1,7 +1,7 @@
 package dev.learninghub.note;
 
-import static dev.learninghub.TestUsers.LEARNER_A;
-import static dev.learninghub.TestUsers.LEARNER_B;
+import static dev.learninghub.TestUser.ALICE;
+import static dev.learninghub.TestUser.BOB;
 import static dev.learninghub.note.NoteApi.noteWithTags;
 import static dev.learninghub.note.NoteApi.uniqueTag;
 import static io.restassured.RestAssured.given;
@@ -11,8 +11,8 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import dev.learninghub.TestDb;
+import dev.learninghub.TestUser;
 import io.quarkus.test.junit.QuarkusTest;
-import io.quarkus.test.security.TestSecurity;
 import io.restassured.path.json.JsonPath;
 import jakarta.inject.Inject;
 import java.time.Instant;
@@ -20,6 +20,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import javax.sql.DataSource;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -29,8 +31,17 @@ import org.junit.jupiter.api.Test;
  */
 @QuarkusTest
 @Tag("FR-7")
-@TestSecurity(user = LEARNER_A)
 class NoteTagFilterTest {
+
+    @BeforeEach
+    void signIn() {
+        ALICE.signIn();
+    }
+
+    @AfterEach
+    void signOut() {
+        TestUser.signOut();
+    }
 
     @Inject
     DataSource dataSource;
@@ -80,8 +91,8 @@ class NoteTagFilterTest {
     @Tag("FR-9")
     void fr9_otherOwnersTagWithSameNameNeverMatches() {
         String name = uniqueTag("b-tag");
-        long notOwned = TestDb.insertNote(dataSource, LEARNER_B, "B's note");
-        TestDb.linkTag(dataSource, notOwned, TestDb.insertTag(dataSource, LEARNER_B, name));
+        long notOwned = TestDb.insertNote(dataSource, BOB.id(), "B's note");
+        TestDb.linkTag(dataSource, notOwned, TestDb.insertTag(dataSource, BOB.id(), name));
 
         list("tag=" + name).body("items", empty()).body("totalItems", equalTo(0));
     }
@@ -107,11 +118,11 @@ class NoteTagFilterTest {
     @Tag("FR-6")
     void fr7_equalUpdatedAtIsOrderedByIdDescWithoutRepeatsOrGapsAcrossPages() {
         String name = uniqueTag("stable");
-        long tagId = TestDb.insertTag(dataSource, LEARNER_A, name);
+        long tagId = TestDb.insertTag(dataSource, ALICE.id(), name);
         Instant sameTime = Instant.parse("2020-01-01T00:00:00Z");
         List<Long> ids = new ArrayList<>();
         for (int i = 0; i < 5; i++) {
-            long id = TestDb.insertNote(dataSource, LEARNER_A, "Same time " + i, sameTime);
+            long id = TestDb.insertNote(dataSource, ALICE.id(), "Same time " + i, sameTime);
             TestDb.linkTag(dataSource, id, tagId);
             ids.add(id);
         }

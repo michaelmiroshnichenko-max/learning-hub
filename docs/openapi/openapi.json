@@ -34,6 +34,23 @@
         "format" : "date-time",
         "examples" : [ "2022-03-10T16:15:50Z" ]
       },
+      "Me" : {
+        "type" : "object",
+        "properties" : {
+          "sub" : {
+            "type" : "string"
+          },
+          "username" : {
+            "type" : "string"
+          },
+          "roles" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
       "NotePage" : {
         "type" : "object",
         "properties" : {
@@ -189,6 +206,12 @@
           }
         }
       }
+    },
+    "securitySchemes" : {
+      "SecurityScheme" : {
+        "type" : "openIdConnect",
+        "description" : "Authentication"
+      }
     }
   },
   "paths" : {
@@ -208,6 +231,33 @@
         },
         "summary" : "Get",
         "tags" : [ "Info Resource" ]
+      }
+    },
+    "/api/me" : {
+      "get" : {
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Not Authorized"
+          },
+          "403" : {
+            "description" : "Not Allowed"
+          }
+        },
+        "summary" : "Get",
+        "tags" : [ "Me Resource" ],
+        "security" : [ {
+          "SecurityScheme" : [ ]
+        } ]
       }
     },
     "/api/notes" : {
@@ -277,8 +327,14 @@
                 }
               }
             }
+          },
+          "403" : {
+            "description" : "Not Allowed"
           }
-        }
+        },
+        "security" : [ {
+          "SecurityScheme" : [ "user" ]
+        } ]
       },
       "post" : {
         "summary" : "Create a note owned by the current learner (FR-3)",
@@ -343,8 +399,14 @@
                 }
               }
             }
+          },
+          "403" : {
+            "description" : "Not Allowed"
           }
-        }
+        },
+        "security" : [ {
+          "SecurityScheme" : [ "user" ]
+        } ]
       }
     },
     "/api/notes/{id}" : {
@@ -420,8 +482,14 @@
                 }
               }
             }
+          },
+          "403" : {
+            "description" : "Not Allowed"
           }
-        }
+        },
+        "security" : [ {
+          "SecurityScheme" : [ "user" ]
+        } ]
       },
       "get" : {
         "summary" : "Get one of the current learner's notes with rendered, sanitised bodyHtml (FR-5)",
@@ -465,8 +533,14 @@
                 }
               }
             }
+          },
+          "403" : {
+            "description" : "Not Allowed"
           }
-        }
+        },
+        "security" : [ {
+          "SecurityScheme" : [ "user" ]
+        } ]
       }
     },
     "/api/tags" : {
@@ -496,8 +570,14 @@
                 }
               }
             }
+          },
+          "403" : {
+            "description" : "Not Allowed"
           }
-        }
+        },
+        "security" : [ {
+          "SecurityScheme" : [ "user" ]
+        } ]
       }
     },
     "/api/tags/{id}" : {
@@ -536,8 +616,14 @@
                 }
               }
             }
+          },
+          "403" : {
+            "description" : "Not Allowed"
           }
-        }
+        },
+        "security" : [ {
+          "SecurityScheme" : [ "user" ]
+        } ]
       }
     }
   },

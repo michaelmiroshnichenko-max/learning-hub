@@ -1,5 +1,6 @@
 package dev.learninghub.shared;
 
+import jakarta.annotation.security.PermitAll;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
@@ -7,6 +8,7 @@ import jakarta.ws.rs.core.MediaType;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 @Path("/api/info")
+@PermitAll
 public class InfoResource {
 
     public record Info(String name, String version) {

@@ -1,6 +1,6 @@
 package dev.learninghub.note;
 
-import static dev.learninghub.TestUsers.LEARNER_A;
+import static dev.learninghub.TestUser.ALICE;
 import static dev.learninghub.note.NoteApi.uniqueTag;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -11,12 +11,14 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.lessThanOrEqualTo;
 
 import dev.learninghub.TestDb;
+import dev.learninghub.TestUser;
 import io.quarkus.test.junit.QuarkusTest;
-import io.quarkus.test.security.TestSecurity;
 import jakarta.inject.Inject;
 import javax.sql.DataSource;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -27,8 +29,17 @@ import org.junit.jupiter.api.Test;
 @QuarkusTest
 @Tag("FR-6")
 @Tag("FR-7")
-@TestSecurity(user = LEARNER_A)
 class NoteListQueryCountTest {
+
+    @BeforeEach
+    void signIn() {
+        ALICE.signIn();
+    }
+
+    @AfterEach
+    void signOut() {
+        TestUser.signOut();
+    }
 
     @Inject
     DataSource dataSource;
@@ -39,11 +50,11 @@ class NoteListQueryCountTest {
     @Test
     void fr6_listOfTaggedNotesUsesAtMostThreeStatements() {
         long[] tagIds = {
-                TestDb.insertTag(dataSource, LEARNER_A, uniqueTag("n1")),
-                TestDb.insertTag(dataSource, LEARNER_A, uniqueTag("n2")),
-                TestDb.insertTag(dataSource, LEARNER_A, uniqueTag("n3"))};
+                TestDb.insertTag(dataSource, ALICE.id(), uniqueTag("n1")),
+                TestDb.insertTag(dataSource, ALICE.id(), uniqueTag("n2")),
+                TestDb.insertTag(dataSource, ALICE.id(), uniqueTag("n3"))};
         for (int i = 0; i < 25; i++) {
-            long noteId = TestDb.insertNote(dataSource, LEARNER_A, "Counted " + i);
+            long noteId = TestDb.insertNote(dataSource, ALICE.id(), "Counted " + i);
             for (long tagId : tagIds) {
                 TestDb.linkTag(dataSource, noteId, tagId);
             }

@@ -1,7 +1,7 @@
 package dev.learninghub.note;
 
-import static dev.learninghub.TestUsers.LEARNER_A;
-import static dev.learninghub.TestUsers.LEARNER_B;
+import static dev.learninghub.TestUser.ALICE;
+import static dev.learninghub.TestUser.BOB;
 import static dev.learninghub.note.NoteApi.PROBLEM_JSON;
 import static dev.learninghub.note.NoteApi.get;
 import static dev.learninghub.note.NoteApi.post;
@@ -14,8 +14,8 @@ import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import dev.learninghub.TestDb;
+import dev.learninghub.TestUser;
 import io.quarkus.test.junit.QuarkusTest;
-import io.quarkus.test.security.TestSecurity;
 import io.restassured.path.json.JsonPath;
 import io.restassured.response.Response;
 import jakarta.inject.Inject;
@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import javax.sql.DataSource;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -35,11 +36,16 @@ class NotePrivacyTest {
     @Inject
     DataSource dataSource;
 
+    @AfterEach
+    void signOut() {
+        TestUser.signOut();
+    }
+
     @Test
-    @TestSecurity(user = LEARNER_B)
     void fr9_otherOwnersNoteReturns404ProblemWithoutItsContent() {
+        BOB.signIn();
         String secretTitle = "secret-" + UUID.randomUUID();
-        long notOwned = TestDb.insertNote(dataSource, LEARNER_A, secretTitle);
+        long notOwned = TestDb.insertNote(dataSource, ALICE.id(), secretTitle);
 
         Response response = get(notOwned);
 
@@ -53,9 +59,9 @@ class NotePrivacyTest {
     }
 
     @Test
-    @TestSecurity(user = LEARNER_B)
     void fr9_otherOwnersNoteAndUnknownIdGiveTheSameProblem() {
-        long notOwned = TestDb.insertNote(dataSource, LEARNER_A, "A's note");
+        BOB.signIn();
+        long notOwned = TestDb.insertNote(dataSource, ALICE.id(), "A's note");
         long unknown = Long.MAX_VALUE;
 
         JsonPath forNotOwned = get(notOwned).then().statusCode(404).extract().jsonPath();
@@ -69,8 +75,8 @@ class NotePrivacyTest {
     }
 
     @Test
-    @TestSecurity(user = LEARNER_A)
     void fr9_nonNumericIdReturns404Problem() {
+        ALICE.signIn();
         given().when().get("/api/notes/abc")
                 .then()
                 .statusCode(404)
@@ -79,11 +85,11 @@ class NotePrivacyTest {
     }
 
     @Test
-    @TestSecurity(user = LEARNER_B)
     void fr9_noteCreatedByBIsOwnedByB() {
+        BOB.signIn();
         long id = NoteApi.createId(validNote());
 
-        assertEquals(Optional.of(LEARNER_B), TestDb.noteOwner(dataSource, id));
+        assertEquals(Optional.of(BOB.id()), TestDb.noteOwner(dataSource, id));
     }
 
     @Test
@@ -95,7 +101,7 @@ class NotePrivacyTest {
 
     @Test
     void fr9_anonymousGetIsRejectedWith401() {
-        long id = TestDb.insertNote(dataSource, LEARNER_A, "A's note");
+        long id = TestDb.insertNote(dataSource, ALICE.id(), "A's note");
 
         get(id).then()
                 .statusCode(401)

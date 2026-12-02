@@ -3,6 +3,7 @@ package dev.learninghub.note;
 import dev.learninghub.shared.CurrentUser;
 import dev.learninghub.shared.problem.Problem;
 import dev.learninghub.shared.problem.ProblemExceptionMappers;
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.NotFoundException;
@@ -22,6 +23,7 @@ import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 @Path("/api/tags")
 // Fully qualified because the Tag entity lives in this package.
 @org.eclipse.microprofile.openapi.annotations.tags.Tag(name = "Tags")
+@RolesAllowed("user")
 @Produces(MediaType.APPLICATION_JSON)
 public class TagResource {
 

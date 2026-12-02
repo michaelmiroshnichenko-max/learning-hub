@@ -90,8 +90,9 @@ Two kinds of endpoints call the same `note` services and apply the same rules:
 - Server-rendered HTML pages (ADR 0002), added later. Forms and HTMX send form data; responses are
   full pages or HTML fragments.
 
-Every endpoint except sign-in and health requires a valid access token from S3a on (FR-1). Tests use
-`@TestSecurity` with the account id as user and the roles below until S3a adds real tokens (roadmap).
+Every endpoint except sign-in and health requires a valid access token from S3a on (FR-1). From S3a, tests
+sign in with real Keycloak Dev Services tokens (`KeycloakTestClient`); until S3b the token subject is used as
+the account id.
 Role `learner` endpoints always filter by the current user's id (FR-9).
 
 ### 3.1 JSON API (ADR 0006)
@@ -101,7 +102,7 @@ with a valid token but without the role it returns 403 (FR-1, FR-2, FR-9). Roles
 
 | Method | Path | Role | Success | Errors | Purpose | FR | Stage |
 |--------|------|------|---------|--------|---------|----|-------|
-| GET | `/api/me` | signed-in | 200 `{id, login, roles}` | 401 | Current user's account id, login and roles from the token; nothing about other accounts | FR-1 | S3a |
+| GET | `/api/me` | signed-in | 200 `{sub, username, roles}` | 401 | Current user's token subject, login and roles from the token; nothing about other accounts | FR-1 | S3a |
 | GET | `/api/notes?page=0&size=20&tag=&week=` | learner | 200 page envelope | 401, 403, 422 invalid `page`, `size` or `week` | List own notes, sorted `updatedAt desc, id desc`; repeated `tag` means all tags required; `week` 1-26; text query `q` (OQ-1); all given criteria must match; no match gives `items: []`, `totalItems: 0` | FR-6, FR-7, FR-9 | S2 (paging, `tag`), S4 (`q`, `week`) |
 | POST | `/api/notes` | learner | 201 + `Location`, note | 400 malformed JSON, 401, 403, 422 validation or `ownerId` in body | Create note with tags, source links, course week; owner = current user | FR-3, FR-4, FR-9 | S1, S2, S4a (links), S3c (`ownerId`) |
 | GET | `/api/notes/{id}` | learner | 200 note | 401, 403, 404 | Show own note with `bodyHtml` (rendered and sanitised) | FR-5, FR-9 | S1 |
