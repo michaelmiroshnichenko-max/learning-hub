@@ -1,6 +1,6 @@
 # Learning Hub — Requirements
 
-Status: Draft v0.1 · Sources: docs/vision.md, stakeholder interview (2026-11-11)
+Status: Draft v0.2 · Sources: docs/vision.md, stakeholder interview (2026-11-11), "Users and roles" kick-off (2026-12-02)
 Scope of FRs: phase 2 (weeks 5-7). Technology choices are architecture and are not covered here.
 
 ## 1. Goals / Non-goals
@@ -23,9 +23,10 @@ Scope of FRs: phase 2 (weeks 5-7). Technology choices are architecture and are n
 | Role    | Can                                                                 | Cannot                                                     |
 |---------|---------------------------------------------------------------------|------------------------------------------------------------|
 | Learner | Create, view, edit, delete, search own notes; track own progress    | See or change any other user's data                        |
-| Admin   | Create accounts, disable accounts, reset passwords                  | Read any user's notes, tags, source links or progress      |
+| Admin   | Create accounts, disable accounts, reset passwords; view system-wide totals (FR-10) | Read any user's notes, tags, source links or progress; see per-user counts |
 
 - One person may hold both roles.
+- A user with only the Admin role has no notes and cannot use note, tag, source link or progress functions.
 - No anonymous access. No self-registration.
 - The first Admin account is created at deployment.
 
@@ -46,6 +47,11 @@ As a user, I want to sign in and out so that only I can use my account.
 - If a request is made in a session that has ended, then the system shall reject it and require sign-in.
 - When a user signs out, the system shall end the session immediately.
 - While a user is not signed in, the system shall deny access to every function except sign-in.
+- If a request to any function except sign-in, health and the version endpoint carries no access token,
+  or a token that is invalid or expired, then the system shall reject it as "not signed in", require
+  sign-in and change nothing.
+- When a signed-in user requests their own account details, the system shall return their account id,
+  login and roles, and nothing about other accounts.
 
 ### FR-2 Manage user accounts
 As an Admin, I want to create, disable and reset accounts so that only invited people use the hub.
@@ -56,7 +62,8 @@ As an Admin, I want to create, disable and reset accounts so that only invited p
 - When an Admin disables an account, the system shall end all its active sessions and block further sign-ins.
 - When an Admin resets a user's password, the system shall set a new initial password and end
   that user's active sessions.
-- If a user without the Admin role requests an account-management function, then the system shall deny it.
+- If a user without the Admin role requests an Admin function (account management or system
+  statistics, FR-10), then the system shall deny it as "not allowed" and change nothing.
 
 ### FR-3 Create a note
 As a Learner, I want to save a Markdown note so that my learning is in one place.
@@ -124,10 +131,27 @@ As a Learner, I want to see and update my progress per course week so that I kno
 As a Learner, I want my data visible only to me so that I can write freely.
 - The system shall allow only the owner to view, change, delete, search or count their notes,
   tags, source links and progress.
-- If a user requests a note they do not own, then the system shall respond as if the note does not exist.
+- If a user requests, changes or deletes a note they do not own, then the system shall respond as if
+  the note does not exist and change nothing.
+- If a user requests, changes or deletes a tag they do not own, or filters notes by it, then the system
+  shall respond as if the tag does not exist and change nothing.
+- If a request to create or change a note names an owner, then the system shall reject it, state that
+  the owner cannot be set, and change nothing. The owner is always the signed-in user.
+- If a user without the Learner role requests a note, tag, source link or progress function, then the
+  system shall deny it as "not allowed" and change nothing.
 - Where a user holds the Admin role, the system shall still not show other users' notes, tags,
   source links or progress.
+- Where the system shows totals over all users (FR-10), it shall not show any value for a single user.
 - The system shall show, where notes are written, a notice that work or confidential data must not be entered.
+
+### FR-10 System statistics for Admin
+As an Admin, I want to see system-wide totals so that I can watch usage against the capacity limits (NFR-3).
+- When an Admin requests system statistics, the system shall return the number of accounts, enabled
+  accounts, notes and tags, each counted over all users.
+- The system shall not include any per-user value, note title or body, tag name, source link or
+  progress in system statistics.
+- If a user without the Admin role requests system statistics, then the system shall deny it (FR-2).
+- Whether small totals may reveal another user's count (for example with two users): OQ-22.
 
 ## 4. Non-functional requirements
 
@@ -202,10 +226,18 @@ As a Learner, I want my data visible only to me so that I can write freely.
   where response time is measured?
 - OQ-21 When does the failed sign-in counter reset (after a successful sign-in, after the lockout
   ends)? Do attempts made during a lockout count or extend it?
+- OQ-22 System statistics (FR-10): with very few users an Admin who is also a Learner can subtract
+  their own counts from the totals. Is that acceptable, or must totals be hidden below a minimum
+  number of users?
+- OQ-23 Learning status (Practice 4): what does "learning status" mean (per note, per tag or per course
+  week), which values does it have, who sets it, and how does it relate to week status (FR-8)?
+  Stage S3d starts only after this is answered and written as an FR.
 
 ## 8. Glossary
 - Learner: user role that owns notes and progress.
-- Admin: user role that manages accounts; has no access to notes.
+- Admin: user role that manages accounts and sees system-wide totals; has no access to notes.
+- Access token: proof of sign-in sent with every request; its absence or invalidity means "not signed in".
+- System statistics: totals over all users (accounts, notes, tags); never per user (FR-10).
 - Note: a titled Markdown text owned by one Learner, with optional tags, source links and course week.
 - Tag: lowercase label used to group notes; max 10 per note.
 - Source link: http/https URL pointing to where the knowledge came from.

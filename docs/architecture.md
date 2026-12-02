@@ -1,7 +1,11 @@
 # Learning Hub — Architecture
 
-Status: Draft v0.1 · Date: 2026-11-12 · Sources: docs/requirements.md, docs/adr/0001-0006
-Scope: phase 2 (FR-1 to FR-9). Every element below cites the FR or NFR it exists for.
+Status: Draft v0.2 · Date: 2026-12-02 · Sources: docs/requirements.md, docs/adr/0001-0006
+Scope: phase 2 (FR-1 to FR-10). Every element below cites the FR or NFR it exists for.
+
+> Identity is being moved to OIDC with Keycloak (roadmap S3a-S3c). That change is pending ADR 0008, which
+> will supersede ADR 0004. Until ADR 0008 is accepted, the session model in sections 3.2 and 4 (own JWT,
+> `auth_session`) describes ADR 0004 and may change.
 
 ## 1. Context and containers
 
@@ -41,11 +45,12 @@ A module exposes only its `api` sub-package; everything else is internal.
 
 | Module | Responsibility | FRs | Owns tables |
 |--------|----------------|-----|-------------|
-| `shared` | Problem details, validation mapping, current-user lookup, base layout template | cross-cutting | — |
+| `shared` | Problem details, validation mapping, current-user lookup (account id, login, roles), `GET /api/me`, base layout template | cross-cutting, FR-1 | — |
 | `account` | Accounts, roles, Admin create / disable / reset password, first Admin bootstrap | FR-2 | `account`, `account_role` |
 | `auth` | Sign-in, sign-out, lockout, sessions, inactivity timeout, JWT cookie | FR-1 | `auth_session` |
 | `note` | Notes, tags, source links, Markdown rendering, search and filters, ownership checks | FR-3, FR-4, FR-5, FR-6, FR-7, FR-9 | `note`, `tag`, `note_tag`, `source_link` |
 | `progress` | Course start date, week statuses, notes per week, overall progress | FR-8, FR-9 | `course_start`, `week_progress` |
+| `admin` | System statistics for Admins: reads totals through `account.api` and `note.api` only | FR-10, FR-9 | — |
 
 Allowed dependencies (enforced by an ArchUnit test in CI):
 
@@ -53,10 +58,13 @@ Allowed dependencies (enforced by an ArchUnit test in CI):
 flowchart TD
     auth --> account
     progress --> note
+    admin --> account
+    admin --> note
     auth --> shared
     account --> shared
     note --> shared
     progress --> shared
+    admin --> shared
 ```
 
 - A module may call only another module's `api` package. No access to another module's entities or tables.
@@ -64,6 +72,9 @@ flowchart TD
   and `auth` checks it on every request (FR-2).
 - `progress` reads note counts per week through `note.api` (FR-8). It never queries `note` tables.
   It keeps the course start date in its own `course_start` table, so it needs no access to `account`.
+- `admin` reads only totals over all users through `account.api` and `note.api` (FR-10). These `api`
+  methods return counts, never rows, and take no owner id, so they cannot be used to read one user's data.
+  No other module may call them (FR-9).
 - `note` and `progress` get the current user's id from `shared` (current-user lookup), not from
   `account` or `auth`. Their `owner_id` columns are foreign keys to `account.id` at database level only.
 - `shared` depends on no feature module.
@@ -79,22 +90,31 @@ Two kinds of endpoints call the same `note` services and apply the same rules:
 - Server-rendered HTML pages (ADR 0002), added later. Forms and HTMX send form data; responses are
   full pages or HTML fragments.
 
-Every endpoint except sign-in and health requires a valid session from S5 on (FR-1). Before S5,
-tests use `@TestSecurity` (roadmap). Role `learner` endpoints always filter by the current user's id (FR-9).
+Every endpoint except sign-in and health requires a valid access token from S3a on (FR-1). Tests use
+`@TestSecurity` with the account id as user and the roles below until S3a adds real tokens (roadmap).
+Role `learner` endpoints always filter by the current user's id (FR-9).
 
 ### 3.1 JSON API (ADR 0006)
 
-| Method | Path | Success | Errors | Purpose | FR | Stage |
-|--------|------|---------|--------|---------|----|-------|
-| GET | `/api/notes?page=0&size=20&tag=&week=` | 200 page envelope | 422 invalid `page`, `size` or `week` | List own notes, sorted `updatedAt desc, id desc`; repeated `tag` means all tags required; `week` 1-26; text query `q` (OQ-1); all given criteria must match; no match gives `items: []`, `totalItems: 0` | FR-6, FR-7, FR-9 | S2 (paging, `tag`), S4 (`q`, `week`) |
-| POST | `/api/notes` | 201 + `Location`, note | 400 malformed JSON, 422 validation | Create note with tags, source links, course week | FR-3, FR-4 | S1, S2, S3 |
-| GET | `/api/notes/{id}` | 200 note | 404 | Show own note with `bodyHtml` (rendered and sanitised) | FR-5, FR-9 | S1 |
-| PUT | `/api/notes/{id}` | 200 note | 400, 404, 422 | Replace title, body, week, tags, links; set `updatedAt` | FR-3, FR-4, FR-5 | S2, S3 (links) |
-| DELETE | `/api/notes/{id}` | 204 | 404 | Delete permanently with links, tag links and orphan tags | FR-5 | S3 |
-| GET | `/api/tags` | 200 array of `{id, name}` | — | Own tags, sorted by name | FR-4, FR-9 | S2 |
-| DELETE | `/api/tags/{id}` | 204 | 404 | Delete own tag and unlink it from notes (ADR 0005) | FR-4, FR-9 | S2 |
+Role: `learner`, `admin`, or "signed-in" (any role). Without a valid token every endpoint returns 401;
+with a valid token but without the role it returns 403 (FR-1, FR-2, FR-9). Roles are enforced from S3c.
 
-From S5 every `/api` endpoint also returns 401 without a valid session and 403 for a missing role (FR-1, FR-9).
+| Method | Path | Role | Success | Errors | Purpose | FR | Stage |
+|--------|------|------|---------|--------|---------|----|-------|
+| GET | `/api/me` | signed-in | 200 `{id, login, roles}` | 401 | Current user's account id, login and roles from the token; nothing about other accounts | FR-1 | S3a |
+| GET | `/api/notes?page=0&size=20&tag=&week=` | learner | 200 page envelope | 401, 403, 422 invalid `page`, `size` or `week` | List own notes, sorted `updatedAt desc, id desc`; repeated `tag` means all tags required; `week` 1-26; text query `q` (OQ-1); all given criteria must match; no match gives `items: []`, `totalItems: 0` | FR-6, FR-7, FR-9 | S2 (paging, `tag`), S4 (`q`, `week`) |
+| POST | `/api/notes` | learner | 201 + `Location`, note | 400 malformed JSON, 401, 403, 422 validation or `ownerId` in body | Create note with tags, source links, course week; owner = current user | FR-3, FR-4, FR-9 | S1, S2, S4a (links), S3c (`ownerId`) |
+| GET | `/api/notes/{id}` | learner | 200 note | 401, 403, 404 | Show own note with `bodyHtml` (rendered and sanitised) | FR-5, FR-9 | S1 |
+| PUT | `/api/notes/{id}` | learner | 200 note | 400, 401, 403, 404, 422 (incl. `ownerId` in body) | Replace title, body, week, tags, links; set `updatedAt` | FR-3, FR-4, FR-5, FR-9 | S2, S4a (links), S3c (`ownerId`) |
+| DELETE | `/api/notes/{id}` | learner | 204 | 401, 403, 404 | Delete permanently with links, tag links and orphan tags | FR-5, FR-9 | S4a |
+| GET | `/api/tags` | learner | 200 array of `{id, name}` | 401, 403 | Own tags, sorted by name | FR-4, FR-9 | S2 |
+| DELETE | `/api/tags/{id}` | learner | 204 | 401, 403, 404 | Delete own tag and unlink it from notes (ADR 0005) | FR-4, FR-9 | S2 |
+| GET | `/api/admin/stats` | admin | 200 `{accounts, enabledAccounts, notes, tags}` | 401, 403 | Totals over all users; no per-user values, titles, bodies or tag names (OQ-22) | FR-10, FR-9 | S3c |
+| GET | `/api/info` | anonymous | 200 `{name, version}` | — | Application name and version | — | S0 |
+
+`ownerId` in a note request body gives 422 with `field` = `ownerId`, even when it equals the current
+user's id (FR-9). The request records have no owner field; the resource rejects such a body instead of
+ignoring it.
 Progress (FR-8) has HTML endpoints only in phase 2 (section 3.2); no FR needs JSON for it.
 
 Note request (`POST`, `PUT`) and response; ids are numbers, times are ISO-8601 UTC (ADR 0005):
@@ -122,6 +142,9 @@ Note request (`POST`, `PUT`) and response; ids are numbers, times are ISO-8601 U
   paged query. Tag names are sorted by code point, not by database collation.
 
 ### 3.2 HTML pages (ADR 0002; note pages in S4H, others in S5, S6, S8)
+
+With OIDC and Keycloak (pending ADR 0008, roadmap S3a and S5), `/login`, the sign-in form, lockout and the
+`/admin/accounts` actions move to Keycloak; the rows below then only redirect or link to it.
 
 | Method | Path | Role | Purpose | FR |
 |--------|------|------|---------|----|
@@ -152,8 +175,9 @@ Rules:
   passwords hashed with bcrypt (NFR-8); the JWT is kept in an `HttpOnly`, `Secure`, `SameSite=Strict`
   cookie, so scripts cannot read it and other sites cannot trigger state changes (FR-1, FR-9).
   Role checks use `@RolesAllowed("learner")` and `@RolesAllowed("admin")` on every resource;
-  `/login` and `/q/health/ready` are the only `@PermitAll` endpoints. The signing key comes from an
-  environment variable (section 5).
+  `/login`, `/q/health/ready` and `/api/info` are the only `@PermitAll` endpoints. The signing key comes from an
+  environment variable (section 5). If ADR 0008 (Keycloak) is accepted, Keycloak signs the tokens and the
+  app only verifies them; the role names `learner` and `admin` stay the same as Keycloak realm roles.
 
 ## 4. Data model
 
@@ -279,8 +303,8 @@ Constraints and indexes beyond primary keys:
   `application/problem+json`. HTML and HTMX requests (later) get an HTML fragment rendered from the same problem.
 - Status codes: 400 syntactically malformed JSON; 404 unknown or not-owned id (FR-9); 422 validation,
   including a value of the wrong type for a known field (e.g. `"courseWeek": 2.5` or `"five"`, no
-  coercion) and invalid `page`, `size` or `week`; 500 unexpected error with a generic `detail`. From S5: 401 no
-  valid session, 403 missing role.
+  coercion), invalid `page`, `size` or `week`, and `ownerId` in a note body (FR-9); 500 unexpected error with a
+    generic `detail`. From S3a: 401 no valid token; from S3c: 403 missing role (FR-2, FR-9).
 - `field` is the JSON property path (`title`, `tags`, `sourceLinks[1]`), never a Java parameter path
   such as `create.arg0.title`. Messages name the rule or limit and never repeat the submitted value (NFR-9).
 - HTMX 2 does not swap 4xx responses by default. The base layout sets `htmx.config.responseHandling`
@@ -353,8 +377,9 @@ Content-Type: application/problem+json
 - `@QuarkusTest` + RestAssured against real PostgreSQL (Dev Services/Testcontainers): every endpoint,
   including role checks and session end on sign-out, disable and reset (FR-1, FR-2).
 - Privacy tests: for each learner endpoint, user B gets 404 or an empty result for user A's data (FR-9).
-  From S5: a user with only the Admin role gets 403 on learner endpoints; a user with both roles sees only
-  their own notes, never another user's.
+  From S3c: a user with only the Admin role gets 403 on learner endpoints; a user with only the Learner role
+  gets 403 on `/api/admin/**`; a user with both roles sees only their own notes, never another user's;
+  `/api/admin/stats` returns totals only (FR-10).
 - Security tests: Markdown with `<script>`, raw HTML and `javascript:` links renders inert (FR-5).
 - Flyway `validate` and the ArchUnit module rules run in CI (ADR 0003, section 2).
 - A few browser tests (Playwright) for the HTMX flows: sign-in, create note with a validation error,
@@ -383,4 +408,7 @@ on every query, new FRs and ADRs before code.
 - Hosting and backup provider (NFR-1, NFR-5, NFR-6, NFR-7): ADR 0007, decided in roadmap stage S7 (week 6).
 - Open questions that change sections 3-5 must be answered before the stage that needs them;
   docs/roadmap.md lists them per stage.
-- ADR 0004 is Proposed; the session model in section 4 assumes it is accepted in week 6.
+- ADR 0004 is Proposed; the session model in section 4 assumes it. Roadmap S3a-S3c move identity to OIDC
+  with Keycloak; ADR 0008 must be written and accepted before S3a merges, and then supersedes ADR 0004.
+  Keycloak hosting must still meet NFR-1 and NFR-5 (ADR 0007).
+- OQ-22 (small totals in `/api/admin/stats`) and OQ-23 (learning status, stage S3d) are open.
