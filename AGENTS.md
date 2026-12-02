@@ -11,7 +11,15 @@
 ## Stack
 - Java 25, Maven (wrapper), Quarkus 3.40.1.2 (platform BOM; do not upgrade to 4.x without an ADR)
 - Extensions: `rest-jackson`, `smallrye-health`, `smallrye-openapi`
-- Tests: JUnit 5, `@QuarkusTest`, RestAssured, `quarkus-test-security` (`@TestSecurity(user = "<account uuid>")`)
+- Tests: JUnit 5, `@QuarkusTest`, RestAssured, `quarkus-test-keycloak-server`: sign in with real Dev Services
+  tokens via `TestUser.ALICE.signIn()` (`src/test/java/dev/learninghub/TestUser.java`). Never disable security in tests
+  (`quarkus.oidc.enabled=false`, `@TestSecurity(authorizationEnabled = false)`)
+- From S3a: `quarkus-oidc` (service, bearer tokens). `quarkus.oidc.auth-server-url` is not set in config: Keycloak
+  Dev Services run in dev/test (Docker required); outside dev/test it comes from env. Every JAX-RS endpoint needs
+  `@RolesAllowed`, `@Authenticated` or `@PermitAll` (`deny-unannotated-endpoints=true`)
+- Dev/test realm `learning-hub`: `src/dev/keycloak/learning-hub-realm.json` (outside the jar; client
+  `learning-hub-api`, dev-only secret `secret`). Users alice (user, admin), bob, carol (user) with fixed ids;
+  password = username. Prod: `QUARKUS_OIDC_AUTH_SERVER_URL`, `QUARKUS_OIDC_CREDENTIALS_SECRET` env only
 - From S1 (ADR 0003, 0005): PostgreSQL, Flyway, Hibernate ORM with Panache, Hibernate Validator
 - From S1: commonmark-java + OWASP java-html-sanitizer render note bodies to safe `bodyHtml` (FR-5)
 - Surefire/failsafe run with `-Duser.timezone=UTC` (PostgreSQL rejects some legacy JVM zone ids)

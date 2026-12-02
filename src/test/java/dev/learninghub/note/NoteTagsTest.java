@@ -1,6 +1,6 @@
 package dev.learninghub.note;
 
-import static dev.learninghub.TestUsers.LEARNER_A;
+import static dev.learninghub.TestUser.ALICE;
 import static dev.learninghub.note.NoteApi.PROBLEM_JSON;
 import static dev.learninghub.note.NoteApi.create;
 import static dev.learninghub.note.NoteApi.get;
@@ -17,9 +17,9 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import dev.learninghub.TestDb;
+import dev.learninghub.TestUser;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
-import io.quarkus.test.security.TestSecurity;
 import io.restassured.http.ContentType;
 import jakarta.inject.Inject;
 import java.sql.Connection;
@@ -36,14 +36,25 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /** S2: tags given by name on note create and update (FR-4, ADR 0005, ADR 0006). */
 @QuarkusTest
 @Tag("FR-4")
-@TestSecurity(user = LEARNER_A)
 class NoteTagsTest {
+
+    @BeforeEach
+    void signIn() {
+        ALICE.signIn();
+    }
+
+    @AfterEach
+    void signOut() {
+        TestUser.signOut();
+    }
 
     @Inject
     DataSource dataSource;
@@ -59,7 +70,7 @@ class NoteTagsTest {
         create(noteWithTags("Case", base, lower, "  " + base.toUpperCase(Locale.ROOT) + " "))
                 .then()
                 .body("tags", contains(lower));
-        assertEquals(1, TestDb.countTags(dataSource, LEARNER_A, lower));
+        assertEquals(1, TestDb.countTags(dataSource, ALICE.id(), lower));
     }
 
     @Test
@@ -68,19 +79,19 @@ class NoteTagsTest {
 
         create(noteWithTags("Unknown tag", name)).then().body("tags", contains(name));
 
-        assertEquals(1, TestDb.countTags(dataSource, LEARNER_A, name));
+        assertEquals(1, TestDb.countTags(dataSource, ALICE.id(), name));
         given().when().get("/api/tags").then().statusCode(200).body("name", hasItem(name));
     }
 
     @Test
     void fr4_existingTagOfTheOwnerIsReused() {
         String name = uniqueTag("reuse");
-        long tagId = TestDb.insertTag(dataSource, LEARNER_A, name);
+        long tagId = TestDb.insertTag(dataSource, ALICE.id(), name);
 
         create(noteWithTags("First", name));
         create(noteWithTags("Second", name.toUpperCase(Locale.ROOT)));
 
-        assertEquals(1, TestDb.countTags(dataSource, LEARNER_A, name));
+        assertEquals(1, TestDb.countTags(dataSource, ALICE.id(), name));
         assertEquals(2, TestDb.countTagLinks(dataSource, tagId));
     }
 
@@ -94,7 +105,7 @@ class NoteTagsTest {
                 .body("type", equalTo("/problems/validation"))
                 .body("errors.field", contains("tags"))
                 .body("errors[0].message", containsString("10"));
-        assertEquals(0, TestDb.countTags(dataSource, LEARNER_A, eleven[0]));
+        assertEquals(0, TestDb.countTags(dataSource, ALICE.id(), eleven[0]));
     }
 
     @Test
@@ -157,7 +168,7 @@ class NoteTagsTest {
         } finally {
             pool.shutdownNow();
         }
-        assertEquals(1, TestDb.countTags(dataSource, LEARNER_A, name));
+        assertEquals(1, TestDb.countTags(dataSource, ALICE.id(), name));
     }
 
     /**
@@ -167,11 +178,11 @@ class NoteTagsTest {
     @Test
     void fr4_tagLinkedByAnOpenSaveCannotBeDeletedUntilTheSaveCommits() throws Exception {
         String name = uniqueTag("locked");
-        long tagId = TestDb.insertTag(dataSource, LEARNER_A, name);
+        long tagId = TestDb.insertTag(dataSource, ALICE.id(), name);
         ExecutorService other = Executors.newSingleThreadExecutor();
         try {
             long noteId = QuarkusTransaction.requiringNew().call(() -> {
-                long id = noteService.create(UUID.fromString(LEARNER_A),
+                long id = noteService.create(UUID.fromString(ALICE.id()),
                         new NoteRequest("Locked tag", "Body", null, List.of(name))).id();
                 // Another thread has no transaction, so it gets its own connection.
                 String outcome = other.submit(() -> deleteTagWithLockTimeout(tagId)).get(30, TimeUnit.SECONDS);

@@ -3,6 +3,7 @@ package dev.learninghub.note;
 import dev.learninghub.shared.CurrentUser;
 import dev.learninghub.shared.problem.Problem;
 import dev.learninghub.shared.problem.ProblemExceptionMappers;
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.ws.rs.BeanParam;
@@ -27,6 +28,7 @@ import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 @Path("/api/notes")
 @Tag(name = "Notes")
+@RolesAllowed("user")
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
 public class NoteResource {

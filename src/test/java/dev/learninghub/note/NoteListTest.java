@@ -1,7 +1,7 @@
 package dev.learninghub.note;
 
-import static dev.learninghub.TestUsers.LEARNER_A;
-import static dev.learninghub.TestUsers.LEARNER_B;
+import static dev.learninghub.TestUser.ALICE;
+import static dev.learninghub.TestUser.BOB;
 import static dev.learninghub.note.NoteApi.PROBLEM_JSON;
 import static dev.learninghub.note.NoteApi.note;
 import static io.restassured.RestAssured.given;
@@ -16,12 +16,14 @@ import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import dev.learninghub.TestDb;
+import dev.learninghub.TestUser;
 import io.quarkus.test.junit.QuarkusTest;
-import io.quarkus.test.security.TestSecurity;
 import io.restassured.path.json.JsonPath;
 import jakarta.inject.Inject;
 import java.util.List;
 import javax.sql.DataSource;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -34,8 +36,17 @@ import org.junit.jupiter.params.provider.CsvSource;
  */
 @QuarkusTest
 @Tag("FR-6")
-@TestSecurity(user = LEARNER_A)
 class NoteListTest {
+
+    @BeforeEach
+    void signIn() {
+        ALICE.signIn();
+    }
+
+    @AfterEach
+    void signOut() {
+        TestUser.signOut();
+    }
 
     @Inject
     DataSource dataSource;
@@ -107,7 +118,7 @@ class NoteListTest {
     @Test
     @Tag("FR-9")
     void fr9_listNeverContainsOtherOwnersNotes() {
-        long notOwned = TestDb.insertNote(dataSource, LEARNER_B, "B's newest note");
+        long notOwned = TestDb.insertNote(dataSource, BOB.id(), "B's newest note");
 
         list("size=100").body("items.id", not(hasItem((int) notOwned)));
     }

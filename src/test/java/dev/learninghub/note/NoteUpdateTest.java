@@ -1,7 +1,7 @@
 package dev.learninghub.note;
 
-import static dev.learninghub.TestUsers.LEARNER_A;
-import static dev.learninghub.TestUsers.LEARNER_B;
+import static dev.learninghub.TestUser.ALICE;
+import static dev.learninghub.TestUser.BOB;
 import static dev.learninghub.note.NoteApi.PROBLEM_JSON;
 import static dev.learninghub.note.NoteApi.create;
 import static dev.learninghub.note.NoteApi.get;
@@ -13,8 +13,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.learninghub.TestDb;
+import dev.learninghub.TestUser;
 import io.quarkus.test.junit.QuarkusTest;
-import io.quarkus.test.security.TestSecurity;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
 import jakarta.inject.Inject;
@@ -22,14 +22,25 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import javax.sql.DataSource;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 @QuarkusTest
 @Tag("FR-5")
-@TestSecurity(user = LEARNER_A)
 class NoteUpdateTest {
+
+    @BeforeEach
+    void signIn() {
+        ALICE.signIn();
+    }
+
+    @AfterEach
+    void signOut() {
+        TestUser.signOut();
+    }
 
     @Inject
     DataSource dataSource;
@@ -71,17 +82,17 @@ class NoteUpdateTest {
     void fr5_fr9_ownerIdInUpdateBodyIsIgnored() {
         long id = NoteApi.createId(note("Mine", "body", null));
         Map<String, Object> body = note("Still mine", "body", null);
-        body.put("ownerId", LEARNER_B);
+        body.put("ownerId", BOB.id());
 
         put(id, body).then().statusCode(200);
 
-        assertEquals(Optional.of(LEARNER_A), TestDb.noteOwner(dataSource, id));
+        assertEquals(Optional.of(ALICE.id()), TestDb.noteOwner(dataSource, id));
     }
 
     @Test
     @Tag("FR-9")
     void fr9_updateOtherOwnersNoteReturns404AndChangesNothing() {
-        long notOwned = TestDb.insertNote(dataSource, LEARNER_B, "B's note");
+        long notOwned = TestDb.insertNote(dataSource, BOB.id(), "B's note");
 
         put(notOwned, note("Hijacked", "body", null)).then()
                 .statusCode(404)

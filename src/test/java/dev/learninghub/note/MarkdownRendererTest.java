@@ -1,6 +1,6 @@
 package dev.learninghub.note;
 
-import static dev.learninghub.TestUsers.LEARNER_A;
+import static dev.learninghub.TestUser.ALICE;
 import static dev.learninghub.note.NoteApi.createId;
 import static dev.learninghub.note.NoteApi.get;
 import static dev.learninghub.note.NoteApi.note;
@@ -9,9 +9,11 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.not;
 
+import dev.learninghub.TestUser;
 import io.quarkus.test.junit.QuarkusTest;
-import io.quarkus.test.security.TestSecurity;
 import java.util.Locale;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -20,8 +22,17 @@ import org.junit.jupiter.params.provider.CsvSource;
 /** S1.9: the rendered body is inert. Runs through the API so the whole render path is covered. */
 @QuarkusTest
 @Tag("FR-5")
-@TestSecurity(user = LEARNER_A)
 class MarkdownRendererTest {
+
+    @BeforeEach
+    void signIn() {
+        ALICE.signIn();
+    }
+
+    @AfterEach
+    void signOut() {
+        TestUser.signOut();
+    }
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {

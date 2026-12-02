@@ -1,7 +1,7 @@
 package dev.learninghub.note;
 
-import static dev.learninghub.TestUsers.LEARNER_A;
-import static dev.learninghub.TestUsers.LEARNER_B;
+import static dev.learninghub.TestUser.ALICE;
+import static dev.learninghub.TestUser.BOB;
 import static dev.learninghub.note.NoteApi.PROBLEM_JSON;
 import static dev.learninghub.note.NoteApi.create;
 import static dev.learninghub.note.NoteApi.get;
@@ -15,8 +15,8 @@ import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import dev.learninghub.TestDb;
+import dev.learninghub.TestUser;
 import io.quarkus.test.junit.QuarkusTest;
-import io.quarkus.test.security.TestSecurity;
 import io.restassured.http.ContentType;
 import io.restassured.path.json.JsonPath;
 import io.restassured.response.Response;
@@ -24,14 +24,25 @@ import jakarta.inject.Inject;
 import java.util.ArrayList;
 import java.util.List;
 import javax.sql.DataSource;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /** S2: GET and DELETE /api/tags (FR-4, FR-9, ADR 0005). */
 @QuarkusTest
 @Tag("FR-4")
-@TestSecurity(user = LEARNER_A)
 class TagResourceTest {
+
+    @BeforeEach
+    void signIn() {
+        ALICE.signIn();
+    }
+
+    @AfterEach
+    void signOut() {
+        TestUser.signOut();
+    }
 
     @Inject
     DataSource dataSource;
@@ -71,7 +82,7 @@ class TagResourceTest {
                 .statusCode(200)
                 .body("tags", contains(stays))
                 .body("updatedAt", equalTo(updatedAt));
-        assertEquals(0, TestDb.countTags(dataSource, LEARNER_A, gone));
+        assertEquals(0, TestDb.countTags(dataSource, ALICE.id(), gone));
         assertEquals(0, TestDb.countTagLinks(dataSource, tagId));
         given().when().get("/api/tags").then().body("name", not(hasItem(gone)));
     }
@@ -89,7 +100,7 @@ class TagResourceTest {
     @Tag("FR-9")
     void fr9_deleteOtherOwnersTagReturns404AndKeepsIt() {
         String name = uniqueTag("b-only");
-        long notOwned = TestDb.insertTag(dataSource, LEARNER_B, name);
+        long notOwned = TestDb.insertTag(dataSource, BOB.id(), name);
 
         Response notOwnedResponse = given().when().delete("/api/tags/" + notOwned);
         Response unknownResponse = given().when().delete("/api/tags/" + Long.MAX_VALUE);
@@ -97,7 +108,7 @@ class TagResourceTest {
         notOwnedResponse.then().statusCode(404).contentType(PROBLEM_JSON);
         assertEquals(unknownResponse.jsonPath().getString("type"), notOwnedResponse.jsonPath().getString("type"));
         assertEquals(unknownResponse.jsonPath().getString("title"), notOwnedResponse.jsonPath().getString("title"));
-        assertEquals(1, TestDb.countTags(dataSource, LEARNER_B, name));
+        assertEquals(1, TestDb.countTags(dataSource, BOB.id(), name));
     }
 
     private static long tagId(String name) {

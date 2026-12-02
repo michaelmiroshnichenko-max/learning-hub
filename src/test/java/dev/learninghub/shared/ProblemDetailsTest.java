@@ -1,6 +1,6 @@
 package dev.learninghub.shared;
 
-import static dev.learninghub.TestUsers.LEARNER_A;
+import static dev.learninghub.TestUser.ALICE;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -11,12 +11,14 @@ import static org.hamcrest.Matchers.matchesRegex;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 
+import dev.learninghub.TestUser;
 import io.quarkus.test.junit.QuarkusTest;
-import io.quarkus.test.security.TestSecurity;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
 import java.util.Map;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -24,8 +26,17 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 /** S1.11: RFC 9457 problem details as in architecture section 5. */
 @QuarkusTest
-@TestSecurity(user = LEARNER_A)
 class ProblemDetailsTest {
+
+    @BeforeEach
+    void signIn() {
+        ALICE.signIn();
+    }
+
+    @AfterEach
+    void signOut() {
+        TestUser.signOut();
+    }
 
     private static final String PROBLEM_JSON = "application/problem+json";
     private static final String MARKER = "LEAK-MARKER-7f3a";

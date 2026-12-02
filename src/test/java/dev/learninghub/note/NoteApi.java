@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** REST helpers for note tests. Requests run as the identity set by {@code @TestSecurity}. */
+/** REST helpers for note tests. Requests run as the user signed in with {@code TestUser#signIn()}. */
 final class NoteApi {
 
     static final String PROBLEM_JSON = "application/problem+json";

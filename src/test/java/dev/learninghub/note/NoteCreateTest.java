@@ -1,6 +1,7 @@
 package dev.learninghub.note;
 
-import static dev.learninghub.TestUsers.LEARNER_A;
+import static dev.learninghub.TestUser.ALICE;
+import static dev.learninghub.TestUser.BOB;
 import static dev.learninghub.note.NoteApi.PROBLEM_JSON;
 import static dev.learninghub.note.NoteApi.create;
 import static dev.learninghub.note.NoteApi.get;
@@ -22,9 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.learninghub.TestDb;
-import dev.learninghub.TestUsers;
+import dev.learninghub.TestUser;
 import io.quarkus.test.junit.QuarkusTest;
-import io.quarkus.test.security.TestSecurity;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
 import jakarta.inject.Inject;
@@ -33,6 +33,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import javax.sql.DataSource;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -40,8 +42,17 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 @QuarkusTest
 @Tag("FR-3")
-@TestSecurity(user = LEARNER_A)
 class NoteCreateTest {
+
+    @BeforeEach
+    void signIn() {
+        ALICE.signIn();
+    }
+
+    @AfterEach
+    void signOut() {
+        TestUser.signOut();
+    }
 
     static final int TITLE_MAX = 200;
     static final int BODY_MAX_BYTES = 102_400;
@@ -81,19 +92,19 @@ class NoteCreateTest {
     void fr3_createdNoteIsOwnedByCurrentUser() {
         long id = create(validNote()).jsonPath().getLong("id");
 
-        assertEquals(Optional.of(LEARNER_A), TestDb.noteOwner(dataSource, id));
+        assertEquals(Optional.of(ALICE.id()), TestDb.noteOwner(dataSource, id));
     }
 
     @Test
     @Tag("FR-9")
     void fr3_fr9_ownerIdInRequestBodyIsIgnored() {
         Map<String, Object> body = validNote();
-        body.put("ownerId", TestUsers.LEARNER_B);
+        body.put("ownerId", BOB.id());
         body.put("id", 1);
 
         long id = create(body).jsonPath().getLong("id");
 
-        assertEquals(Optional.of(LEARNER_A), TestDb.noteOwner(dataSource, id));
+        assertEquals(Optional.of(ALICE.id()), TestDb.noteOwner(dataSource, id));
         get(id).then().statusCode(200);
     }
 
@@ -240,7 +251,7 @@ class NoteCreateTest {
         SQLException e = assertThrows(SQLException.class, () -> TestDb.execute(dataSource, """
                 INSERT INTO note (id, owner_id, title, body, course_week, created_at, updated_at)
                 VALUES (nextval('note_seq'), ?, 'title', 'body', 27, now(), now())""",
-                UUID.fromString(LEARNER_A)));
+                UUID.fromString(ALICE.id())));
 
         assertEquals("23514", e.getSQLState(), "expected check_violation, got: " + e.getMessage());
     }
