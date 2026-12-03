@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.exc.InvalidDefinitionException;
 import com.fasterxml.jackson.databind.exc.InvalidFormatException;
 import com.fasterxml.jackson.databind.exc.MismatchedInputException;
+import com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException;
 import io.quarkus.security.ForbiddenException;
 import io.quarkus.security.UnauthorizedException;
 import jakarta.validation.ConstraintViolation;
@@ -125,7 +126,9 @@ public class ProblemExceptionMappers {
         if (field == null) {
             return malformedJson(e, uriInfo);
         }
-        return validationProblem(List.of(new Problem.FieldError(field, "has the wrong type")), uriInfo);
+        // Unknown properties are ignored, so one that gets here was rejected on purpose (e.g. ownerId, FR-9).
+        String message = e instanceof UnrecognizedPropertyException ? "must not be sent" : "has the wrong type";
+        return validationProblem(List.of(new Problem.FieldError(field, message)), uriInfo);
     }
 
     private Response validationProblem(List<Problem.FieldError> errors, UriInfo uriInfo) {

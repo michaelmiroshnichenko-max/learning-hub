@@ -1,6 +1,7 @@
 ---
 openapi: 3.1.0
 tags:
+- name: Admin
 - name: Notes
 - name: Tags
 components:
@@ -137,6 +138,21 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/FieldError"
+    Stats:
+      type: object
+      properties:
+        accounts:
+          type: integer
+          format: int64
+        enabledAccounts:
+          type: integer
+          format: int64
+        notes:
+          type: integer
+          format: int64
+        tags:
+          type: integer
+          format: int64
     TagResponse:
       type: object
       properties:
@@ -150,6 +166,34 @@ components:
       type: openIdConnect
       description: Authentication
 paths:
+  /api/admin/stats:
+    get:
+      summary: "Totals of accounts, enabled accounts, notes and tags over all users\
+        \ (FR-10)"
+      tags:
+      - Admin
+      responses:
+        "200":
+          description: Totals only
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Stats"
+        "401":
+          description: Not signed in
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "403":
+          description: Signed in without the admin role
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+      security:
+      - SecurityScheme:
+        - admin
   /api/info:
     get:
       responses:
