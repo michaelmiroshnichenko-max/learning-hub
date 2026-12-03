@@ -47,13 +47,22 @@ The seed contains invented study notes (Java, Quarkus, PostgreSQL, AI agents, RA
 dates from the last 90 days, and edge cases: a note with 10 tags, two 200-character titles (one Cyrillic) and
 untagged notes. It never runs in tests or production. Flyway reruns it only when the file changes, and each run resets both owners' notes and tags.
 
-| Owner | Account id | Notes | Tags |
-|-------|------------|-------|------|
-| `dev-user` | `00000000-0000-0000-0000-00000000000d` | 150 | 25 |
-| `other-user` | `00000000-0000-0000-0000-00000000000e` | 20 | 5 |
+| Owner (login = password) | `account.id` | `account.subject` (realm user id) | Notes | Tags |
+|--------------------------|--------------|-----------------------------------|-------|------|
+| `alice` | `d0000000-0000-4000-8000-0000000a11ce` | `a11ce000-0000-4000-8000-000000000001` | 150 | 25 |
+| `bob` | `d0000000-0000-4000-8000-000000000b0b` | `b0b00000-0000-4000-8000-000000000002` | 20 | 5 |
 
-Dev mode acts as `dev-user` (`%dev.learninghub.dev.current-user-id`). `other-user` reuses some tag names and
-titles so you can check that one owner never sees the other's data (FR-9).
+Sign in as alice or bob (password = username) against the Keycloak Dev Services realm `learning-hub` and send the
+access token as `Authorization: Bearer <token>`; there is no dev fallback user (ADR 0008). The token subject is
+mapped to the account by `account.subject`; `account.id` differs from it on purpose. `carol` and `dave` have no
+dev account and get 401 on the note and tag API. bob reuses some of alice's tag names and titles so you can check
+that one owner never sees the other's data (FR-9).
+
+```shell
+# Keycloak URL: Dev UI > Keycloak, or the "Dev Services for Keycloak started" log line
+curl -s -d grant_type=password -d client_id=learning-hub-api -d client_secret=secret \
+  -d username=alice -d password=alice <keycloak-url>/realms/learning-hub/protocol/openid-connect/token
+```
 
 ## Run the packaged app
 

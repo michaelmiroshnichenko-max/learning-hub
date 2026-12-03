@@ -1,38 +1,65 @@
 package dev.learninghub.shared;
 
-import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.context.RequestScoped;
+import jakarta.persistence.EntityManager;
 import jakarta.ws.rs.NotAuthorizedException;
 import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.core.SecurityContext;
-import java.security.Principal;
-import java.util.Optional;
+import java.util.List;
 import java.util.UUID;
-import org.eclipse.microprofile.config.inject.ConfigProperty;
+import org.eclipse.microprofile.jwt.Claims;
+import org.eclipse.microprofile.jwt.JsonWebToken;
 
 /**
- * Current-user lookup for feature modules (architecture section 2). The principal name is the account id
- * (the token subject, {@code quarkus.oidc.token.principal-claim=sub}; S3b maps subjects to accounts).
- * Dev mode still falls back to a seeded learner configured only in the %dev profile (removed in S3b).
+ * The only source of the current owner (architecture section 2, ADR 0008 "Subject mapping"). Reads the token
+ * subject and returns the {@code account.id} whose {@code subject} matches, looked up once per request. A missing
+ * subject or a subject without an account gives 401; no account is ever created here. Feature modules see only
+ * {@link #id()}; the subject and other token claims stay inside {@code shared}.
  */
-@ApplicationScoped
+@RequestScoped
 public class CurrentUser {
 
-    private final Optional<UUID> devUserId;
+    private final JsonWebToken jwt;
+    private final EntityManager entityManager;
+    private UUID id;
 
-    public CurrentUser(@ConfigProperty(name = "learninghub.dev.current-user-id") Optional<UUID> devUserId) {
-        this.devUserId = devUserId;
+    public CurrentUser(JsonWebToken jwt, EntityManager entityManager) {
+        this.jwt = jwt;
+        this.entityManager = entityManager;
     }
 
-    public UUID id(SecurityContext securityContext) {
-        Principal principal = securityContext.getUserPrincipal();
-        if (principal != null) {
-            try {
-                return UUID.fromString(principal.getName());
-            } catch (IllegalArgumentException e) {
-                throw unauthorized();
-            }
+    /** The current user's {@code account.id}, i.e. the owner id for every feature query. */
+    public UUID id() {
+        if (id == null) {
+            id = lookUp(subject());
         }
-        return devUserId.orElseThrow(CurrentUser::unauthorized);
+        return id;
+    }
+
+    /** The token subject; fails closed when the token has none. Not for feature modules. */
+    String subject() {
+        String subject = jwt.getSubject();
+        if (subject == null || subject.isBlank()) {
+            throw unauthorized();
+        }
+        return subject;
+    }
+
+    /** The login from the token, or null. Not for feature modules. */
+    String username() {
+        String username = jwt.getClaim(Claims.preferred_username.name());
+        // Tokens with only the microprofile-jwt scope (e.g. Keycloak Dev Services) carry the login in upn.
+        return username != null ? username : jwt.getClaim(Claims.upn.name());
+    }
+
+    private UUID lookUp(String subject) {
+        List<?> ids = entityManager
+                .createNativeQuery("SELECT CAST(id AS text) FROM account WHERE subject = :subject")
+                .setParameter("subject", subject)
+                .getResultList();
+        if (ids.isEmpty()) {
+            throw unauthorized();
+        }
+        return UUID.fromString(ids.getFirst().toString());
     }
 
     private static NotAuthorizedException unauthorized() {

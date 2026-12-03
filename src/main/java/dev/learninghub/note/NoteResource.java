@@ -18,7 +18,6 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.core.SecurityContext;
 import jakarta.ws.rs.core.UriInfo;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
@@ -57,9 +56,8 @@ public class NoteResource {
                     schema = @Schema(implementation = Problem.class)))
     public Response create(
             @Valid @NotNull(message = "request body is required") NoteRequest request,
-            @Context SecurityContext securityContext,
             @Context UriInfo uriInfo) {
-        NoteResponse note = noteService.create(currentUser.id(securityContext), request);
+        NoteResponse note = noteService.create(currentUser.id(), request);
         return Response.created(uriInfo.getAbsolutePathBuilder().path(Long.toString(note.id())).build())
                 .entity(note)
                 .build();
@@ -74,8 +72,8 @@ public class NoteResource {
     @APIResponse(responseCode = "422", description = "Invalid page or size; errors[] names the parameter",
             content = @Content(mediaType = ProblemExceptionMappers.PROBLEM_JSON,
                     schema = @Schema(implementation = Problem.class)))
-    public NotePage list(@BeanParam @Valid NoteListQuery query, @Context SecurityContext securityContext) {
-        return noteService.list(currentUser.id(securityContext), query.page, query.size, query.tag);
+    public NotePage list(@BeanParam @Valid NoteListQuery query) {
+        return noteService.list(currentUser.id(), query.page, query.size, query.tag);
     }
 
     @GET
@@ -88,8 +86,8 @@ public class NoteResource {
     @APIResponse(responseCode = "404", description = "Unknown id or not owned by the current learner (FR-9)",
             content = @Content(mediaType = ProblemExceptionMappers.PROBLEM_JSON,
                     schema = @Schema(implementation = Problem.class)))
-    public NoteResponse get(@PathParam("id") long id, @Context SecurityContext securityContext) {
-        return noteService.find(id, currentUser.id(securityContext)).orElseThrow(NotFoundException::new);
+    public NoteResponse get(@PathParam("id") long id) {
+        return noteService.find(id, currentUser.id()).orElseThrow(NotFoundException::new);
     }
 
     @PUT
@@ -109,8 +107,7 @@ public class NoteResource {
                     schema = @Schema(implementation = Problem.class)))
     public NoteResponse update(
             @PathParam("id") long id,
-            @Valid @NotNull(message = "request body is required") NoteRequest request,
-            @Context SecurityContext securityContext) {
-        return noteService.update(id, currentUser.id(securityContext), request).orElseThrow(NotFoundException::new);
+            @Valid @NotNull(message = "request body is required") NoteRequest request) {
+        return noteService.update(id, currentUser.id(), request).orElseThrow(NotFoundException::new);
     }
 }

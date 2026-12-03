@@ -2358,6 +2358,27 @@
         "default-roles-learning-hub",
         "user"
       ]
+    },
+    {
+      "id": "da7e0000-0000-4000-8000-000000000004",
+      "username": "dave",
+      "email": "dave@learning-hub.test",
+      "firstName": "Dave",
+      "lastName": "Test",
+      "enabled": true,
+      "emailVerified": true,
+      "requiredActions": [],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "dave",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-learning-hub",
+        "user"
+      ]
     }
   ]
 }

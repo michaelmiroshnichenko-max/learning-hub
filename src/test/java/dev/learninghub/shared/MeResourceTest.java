@@ -45,7 +45,7 @@ class MeResourceTest {
 
     @Test
     void tokenWithoutSubjectFailsClosed() {
-        assertThrows(NotAuthorizedException.class, () -> MeResource.me(new TokenWithoutClaims(), Set.of("user")));
+        assertThrows(NotAuthorizedException.class, () -> new CurrentUser(new TokenWithoutClaims(), null).subject());
     }
 
     private static final class TokenWithoutClaims implements JsonWebToken {

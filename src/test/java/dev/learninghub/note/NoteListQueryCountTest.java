@@ -23,7 +23,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * N+1 guard: a page of tagged notes costs a fixed number of statements (page, count, tags of the page),
+ * N+1 guard: a page of tagged notes costs a fixed number of statements (the owner lookup by subject, ADR 0008,
+ * then page, count, tags of the page),
  * whatever the page size. Needs {@code %test.quarkus.hibernate-orm.statistics=true}.
  */
 @QuarkusTest
@@ -48,7 +49,7 @@ class NoteListQueryCountTest {
     SessionFactory sessionFactory;
 
     @Test
-    void fr6_listOfTaggedNotesUsesAtMostThreeStatements() {
+    void fr6_listOfTaggedNotesUsesAtMostFourStatements() {
         long[] tagIds = {
                 TestDb.insertTag(dataSource, ALICE.id(), uniqueTag("n1")),
                 TestDb.insertTag(dataSource, ALICE.id(), uniqueTag("n2")),
@@ -71,6 +72,6 @@ class NoteListQueryCountTest {
                 .body("totalItems", greaterThanOrEqualTo(25));
 
         assertThat("prepared statements for one list page", statistics.getPrepareStatementCount(),
-                lessThanOrEqualTo(3L));
+                lessThanOrEqualTo(4L));
     }
 }

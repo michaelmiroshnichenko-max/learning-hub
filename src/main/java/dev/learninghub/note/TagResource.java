@@ -10,9 +10,7 @@ import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.SecurityContext;
 import java.util.List;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
@@ -42,8 +40,8 @@ public class TagResource {
             schema = @Schema(type = SchemaType.ARRAY, implementation = TagResponse.class)))
     @APIResponse(responseCode = "401", description = "Not signed in", content = @Content(
             mediaType = ProblemExceptionMappers.PROBLEM_JSON, schema = @Schema(implementation = Problem.class)))
-    public List<TagResponse> list(@Context SecurityContext securityContext) {
-        return tagService.list(currentUser.id(securityContext));
+    public List<TagResponse> list() {
+        return tagService.list(currentUser.id());
     }
 
     @DELETE
@@ -55,8 +53,8 @@ public class TagResource {
     @APIResponse(responseCode = "404", description = "Unknown id or not owned by the current learner (FR-9)",
             content = @Content(mediaType = ProblemExceptionMappers.PROBLEM_JSON,
                     schema = @Schema(implementation = Problem.class)))
-    public void delete(@PathParam("id") long id, @Context SecurityContext securityContext) {
-        if (!tagService.delete(id, currentUser.id(securityContext))) {
+    public void delete(@PathParam("id") long id) {
+        if (!tagService.delete(id, currentUser.id())) {
             throw new NotFoundException();
         }
     }

@@ -16,29 +16,39 @@ import javax.sql.DataSource;
 
 /**
  * Users of the project realm {@code src/dev/keycloak/learning-hub-realm.json} (password = username): alice (user,
- * admin), bob (user), carol (user). Tests sign in with real access tokens. Until S3b maps subjects to accounts, the
- * fixed Keycloak user id (the token subject) is used as {@code account.id}; the row is created on first use.
+ * admin), bob, carol and dave (user). Tests sign in with real access tokens. The token subject is the fixed
+ * Keycloak user id; it is mapped to an {@code account} row by {@code account.subject} (ADR 0008). The account id
+ * is deliberately different from the subject, so code that uses the subject as an owner id fails. alice, bob and
+ * carol have accounts (seeded from db/seed, created here if missing); dave has none and must get 401.
  */
 public enum TestUser {
 
-    ALICE("alice", "a11ce000-0000-4000-8000-000000000001"),
-    BOB("bob", "b0b00000-0000-4000-8000-000000000002"),
-    CAROL("carol", "ca201000-0000-4000-8000-000000000003");
+    ALICE("alice", "a11ce000-0000-4000-8000-000000000001", "7e570000-0000-4000-8000-0000000a11ce"),
+    BOB("bob", "b0b00000-0000-4000-8000-000000000002", "7e570000-0000-4000-8000-000000000b0b"),
+    CAROL("carol", "ca201000-0000-4000-8000-000000000003", "7e570000-0000-4000-8000-00000ca201aa"),
+    DAVE("dave", "da7e0000-0000-4000-8000-000000000004", null);
 
     private static final KeycloakTestClient KEYCLOAK = new KeycloakTestClient();
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Set<TestUser> WITH_ACCOUNT = ConcurrentHashMap.newKeySet();
 
     private final String username;
-    private final String id;
+    private final String subject;
+    private final String accountId;
 
-    TestUser(String username, String id) {
+    TestUser(String username, String subject, String accountId) {
         this.username = username;
-        this.id = id;
+        this.subject = subject;
+        this.accountId = accountId;
     }
 
     public String username() {
         return username;
+    }
+
+    /** The fixed Keycloak user id, i.e. the token {@code sub}. Never an owner id. */
+    public String subject() {
+        return subject;
     }
 
     /** A fresh access token; tokens are short-lived, so they are not cached. */
@@ -46,17 +56,22 @@ public enum TestUser {
         return KEYCLOAK.getAccessToken(username);
     }
 
-    /** The account id of this user (its fixed Keycloak id), with its account row created if missing. */
+    /** The {@code account.id} (owner id) of this user, with its account row created if missing. */
     public String id() {
-        if (WITH_ACCOUNT.add(this)) {
-            ensureAccount(id, username);
+        if (accountId == null) {
+            throw new IllegalStateException(username + " has no account by design");
         }
-        return id;
+        if (WITH_ACCOUNT.add(this)) {
+            ensureAccount(accountId, username, subject);
+        }
+        return accountId;
     }
 
     /** Sends this user's bearer token with every RestAssured request until {@link #signOut()}. */
     public void signIn() {
-        id();
+        if (accountId != null) {
+            id();
+        }
         RestAssured.requestSpecification = new RequestSpecBuilder().addHeader("Authorization", "Bearer " + token())
                 .build();
     }
@@ -78,11 +93,12 @@ public enum TestUser {
         }
     }
 
-    private static void ensureAccount(String id, String login) {
+    private static void ensureAccount(String id, String login, String subject) {
         DataSource dataSource = Arc.container().select(DataSource.class).get();
         try {
-            TestDb.execute(dataSource, "INSERT INTO account (id, login) VALUES (?, ?) ON CONFLICT DO NOTHING",
-                    UUID.fromString(id), login);
+            TestDb.execute(dataSource,
+                    "INSERT INTO account (id, login, subject) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+                    UUID.fromString(id), login, subject);
         } catch (SQLException e) {
             throw new IllegalStateException(e);
         }

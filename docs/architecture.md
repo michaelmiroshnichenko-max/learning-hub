@@ -78,9 +78,10 @@ flowchart TD
   No other module may call them (FR-9).
 - `note` and `progress` get the current user's id from `shared` (current-user lookup), not from
   `account` or `auth`. Their `owner_id` columns are foreign keys to `account.id` at database level only.
-- Current-user lookup (ADR 0008, from S3b): `CurrentUser` takes the token subject (principal name,
-  `principal-claim=sub`), finds the `account` row with that `subject` and returns its `account.id`.
-  An unknown subject gives 401; no account is created on first sign-in, and there is no dev fallback.
+- Current-user lookup (ADR 0008, from S3b): `CurrentUser` (`@RequestScoped`) reads the subject from the
+  token (`JsonWebToken.getSubject()`), finds the `account` row with that `subject` once per request and returns
+  its `account.id`. A missing or unknown subject gives 401; no account is created on first sign-in, and there is
+  no dev fallback. No other code reads the token or principal to find the owner.
 - `shared` depends on no feature module.
 - Schema order: the `account` table is created first with only `id`, `login`, `created_at`, because
   `owner_id` needs it. Sign-in columns and the other `account` and `auth` tables are added later by new
