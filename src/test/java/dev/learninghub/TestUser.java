@@ -16,17 +16,20 @@ import javax.sql.DataSource;
 
 /**
  * Users of the project realm {@code src/dev/keycloak/learning-hub-realm.json} (password = username): alice (user,
- * admin), bob, carol and dave (user). Tests sign in with real access tokens. The token subject is the fixed
- * Keycloak user id; it is mapped to an {@code account} row by {@code account.subject} (ADR 0008). The account id
- * is deliberately different from the subject, so code that uses the subject as an owner id fails. alice, bob and
- * carol have accounts (seeded from db/seed, created here if missing); dave has none and must get 401.
+ * admin), bob, carol and dave (user), erin (admin only: she lacks the default role, which grants user). Tests sign
+ * in with real access tokens. The token subject is the fixed Keycloak user id; it is mapped to an {@code account}
+ * row by {@code account.subject} (ADR 0008). The account id is deliberately different from the subject, so code
+ * that uses the subject as an owner id fails. alice, bob and carol have accounts (seeded from db/seed, created here
+ * if missing); erin's account is created here, so her 403s come from the role check, not from a missing account;
+ * dave has none and must get 401.
  */
 public enum TestUser {
 
     ALICE("alice", "a11ce000-0000-4000-8000-000000000001", "7e570000-0000-4000-8000-0000000a11ce"),
     BOB("bob", "b0b00000-0000-4000-8000-000000000002", "7e570000-0000-4000-8000-000000000b0b"),
     CAROL("carol", "ca201000-0000-4000-8000-000000000003", "7e570000-0000-4000-8000-00000ca201aa"),
-    DAVE("dave", "da7e0000-0000-4000-8000-000000000004", null);
+    DAVE("dave", "da7e0000-0000-4000-8000-000000000004", null),
+    ERIN("erin", "e1250000-0000-4000-8000-000000000005", "7e570000-0000-4000-8000-0000000e1250");
 
     private static final KeycloakTestClient KEYCLOAK = new KeycloakTestClient();
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -72,6 +75,9 @@ public enum TestUser {
         if (accountId != null) {
             id();
         }
+        // RequestSpecBuilder starts from the current global spec; without this a second sign-in adds a second
+        // Authorization header and the previous user stays signed in.
+        signOut();
         RestAssured.requestSpecification = new RequestSpecBuilder().addHeader("Authorization", "Bearer " + token())
                 .build();
     }

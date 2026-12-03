@@ -77,16 +77,25 @@ class NoteUpdateTest {
         get(id).then().statusCode(200).body("title", equalTo("Keep me"));
     }
 
+    /** S3c: ownerId in a PUT body gives 422 and the note keeps its owner, title and updatedAt. FR-9 */
     @Test
     @Tag("FR-9")
-    void fr5_fr9_ownerIdInUpdateBodyIsIgnored() {
-        long id = NoteApi.createId(note("Mine", "body", null));
-        Map<String, Object> body = note("Still mine", "body", null);
+    void fr5_fr9_ownerIdOfAnotherAccountInUpdateBodyIsRejectedWith422() {
+        Response created = create(note("Mine", "body", null));
+        long id = created.jsonPath().getLong("id");
+        Map<String, Object> body = note("Hijacked", "body", null);
         body.put("ownerId", BOB.id());
 
-        put(id, body).then().statusCode(200);
+        put(id, body).then()
+                .statusCode(422)
+                .contentType(PROBLEM_JSON)
+                .body("errors", hasSize(1))
+                .body("errors[0].field", equalTo("ownerId"));
 
         assertEquals(Optional.of(ALICE.id()), TestDb.noteOwner(dataSource, id));
+        get(id).then().statusCode(200)
+                .body("title", equalTo("Mine"))
+                .body("updatedAt", equalTo(created.jsonPath().getString("updatedAt")));
     }
 
     @Test

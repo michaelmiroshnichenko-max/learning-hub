@@ -16,6 +16,8 @@ AI credits = sum of `total_nano_aiu` for the session (rounded); cross-check with
 | 11-26 | MCP | dev profile: fixed port 5433, `mcp_readonly` role | 1 | 76 | no | - | - |
 | 11-26 | MCP | fix `learninghub-db`: docker -> podman, host, password | 1 | 30 | no | - | `.mcp.json` |
 | 11-26 | MCP | fix connection + data analysis via MCP | 5 | 186 | no | wrong diagnosis first (start order), real cause: old MCP SDK in image; check 4 SQL rebuilt from code, not taken from log | local image `postgres-mcp:0.3.0-mcp1.30`; prompt: show tool output, enable `quarkus.hibernate-orm.log.sql` |
+| 12-03 | S3c | access tests (red). S3c red tests before implementation: 8 (ownerId accepted silently: 4; admin stats missing: 4); DELETE deferred to S4a | 2 | - | no | enabled DELETE /api/notes/{id} tests although the endpoint is S4a; latent `TestUser.signIn()` bug (second sign-in kept the previous user) | `@Disabled("S4a: …")`; `TestUser.signIn()` resets the global spec first |
+| 12-03 | S3c | access tests green: `ownerId` -> 422, `admin` module with `GET /api/admin/stats`, `account.enabled` (`V5`, option B), role `user` in docs; ArchUnit not in project (rules not added) | 1 | ~131 | no | - | - |
 
 ## Week 4 summary
 

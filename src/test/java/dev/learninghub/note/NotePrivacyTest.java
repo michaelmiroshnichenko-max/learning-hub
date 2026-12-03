@@ -10,6 +10,7 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -98,17 +99,21 @@ class NotePrivacyTest {
         assertNotEquals(BOB.subject(), BOB.id());
     }
 
-    /** S3c turns a client ownerId into 422: replace the 201 check below and assert that nothing was stored. */
+    /** S3c: a client-supplied owner is rejected, not ignored, and nothing is stored. FR-9 */
     @Test
-    void fr9_ownerIdOfAnotherAccountInBodyIsIgnored() {
+    void fr9_ownerIdOfAnotherAccountInBodyIsRejectedWith422() {
         BOB.signIn();
         Map<String, Object> body = validNote();
         body.put("ownerId", ALICE.id());
+        long notesBefore = TestDb.queryLong(dataSource, "SELECT count(*) FROM note");
 
-        Response response = post(body);
+        post(body).then()
+                .statusCode(422)
+                .contentType(PROBLEM_JSON)
+                .body("errors", hasSize(1))
+                .body("errors[0].field", equalTo("ownerId"));
 
-        response.then().statusCode(201);
-        assertEquals(Optional.of(BOB.id()), TestDb.noteOwner(dataSource, response.jsonPath().getLong("id")));
+        assertEquals(notesBefore, TestDb.queryLong(dataSource, "SELECT count(*) FROM note"));
     }
 
     @Test

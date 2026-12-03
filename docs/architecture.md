@@ -85,7 +85,8 @@ flowchart TD
 - `shared` depends on no feature module.
 - Schema order: the `account` table is created first with only `id`, `login`, `created_at`, because
   `owner_id` needs it. Sign-in columns and the other `account` and `auth` tables are added later by new
-  migrations (ADR 0003); `subject` is added in S3b (ADR 0008). Dev and test profiles seed learner
+  migrations (ADR 0003); `subject` is added in S3b (ADR 0008), `enabled` in S3c
+  (FR-10 totals; disabling itself happens in Keycloak, S6). Dev and test profiles seed learner
   accounts from a separate Flyway location that is never enabled in production; from S3b these accounts
   belong to realm users (`subject` = their fixed realm id).
 
@@ -99,24 +100,24 @@ Two kinds of endpoints call the same `note` services and apply the same rules:
 Every endpoint except sign-in and health requires a valid access token from S3a on (FR-1). From S3a, tests
 sign in with real Keycloak Dev Services tokens (`KeycloakTestClient`). From S3b the token subject is mapped
 to `account.id` through `account.subject` (section 2); until then the subject is used as the account id.
-Role `learner` endpoints always filter by the current user's id (FR-9).
+Role `user` endpoints always filter by the current user's id (FR-9).
 
 ### 3.1 JSON API (ADR 0006)
 
-Role: `learner`, `admin`, or "signed-in" (any role). Without a valid token every endpoint returns 401;
+Role: `user` (ADR 0008), `admin`, or "signed-in" (any role). Without a valid token every endpoint returns 401;
 with a valid token but without the role it returns 403 (FR-1, FR-2, FR-9). Roles are enforced from S3c.
 
 | Method | Path | Role | Success | Errors | Purpose | FR | Stage |
 |--------|------|------|---------|--------|---------|----|-------|
 | GET | `/api/me` | signed-in | 200 `{sub, username, roles}` | 401 | Current user's token subject, login and roles from the token; nothing about other accounts | FR-1 | S3a |
-| GET | `/api/notes?page=0&size=20&tag=&week=` | learner | 200 page envelope | 401, 403, 422 invalid `page`, `size` or `week` | List own notes, sorted `updatedAt desc, id desc`; repeated `tag` means all tags required; `week` 1-26; text query `q` (OQ-1); all given criteria must match; no match gives `items: []`, `totalItems: 0` | FR-6, FR-7, FR-9 | S2 (paging, `tag`), S4 (`q`, `week`) |
-| POST | `/api/notes` | learner | 201 + `Location`, note | 400 malformed JSON, 401, 403, 422 validation or `ownerId` in body | Create note with tags, source links, course week; owner = current user | FR-3, FR-4, FR-9 | S1, S2, S4a (links), S3c (`ownerId`) |
-| GET | `/api/notes/{id}` | learner | 200 note | 401, 403, 404 | Show own note with `bodyHtml` (rendered and sanitised) | FR-5, FR-9 | S1 |
-| PUT | `/api/notes/{id}` | learner | 200 note | 400, 401, 403, 404, 422 (incl. `ownerId` in body) | Replace title, body, week, tags, links; set `updatedAt` | FR-3, FR-4, FR-5, FR-9 | S2, S4a (links), S3c (`ownerId`) |
-| DELETE | `/api/notes/{id}` | learner | 204 | 401, 403, 404 | Delete permanently with links, tag links and orphan tags | FR-5, FR-9 | S4a |
-| GET | `/api/tags` | learner | 200 array of `{id, name}` | 401, 403 | Own tags, sorted by name | FR-4, FR-9 | S2 |
-| DELETE | `/api/tags/{id}` | learner | 204 | 401, 403, 404 | Delete own tag and unlink it from notes (ADR 0005) | FR-4, FR-9 | S2 |
-| GET | `/api/admin/stats` | admin | 200 `{accounts, enabledAccounts, notes, tags}` | 401, 403 | Totals over all users; no per-user values, titles, bodies or tag names (OQ-22) | FR-10, FR-9 | S3c |
+| GET | `/api/notes?page=0&size=20&tag=&week=` | user | 200 page envelope | 401, 403, 422 invalid `page`, `size` or `week` | List own notes, sorted `updatedAt desc, id desc`; repeated `tag` means all tags required; `week` 1-26; text query `q` (OQ-1); all given criteria must match; no match gives `items: []`, `totalItems: 0` | FR-6, FR-7, FR-9 | S2 (paging, `tag`), S4 (`q`, `week`) |
+| POST | `/api/notes` | user | 201 + `Location`, note | 400 malformed JSON, 401, 403, 422 validation or `ownerId` in body | Create note with tags, source links, course week; owner = current user | FR-3, FR-4, FR-9 | S1, S2, S4a (links), S3c (`ownerId`, done) |
+| GET | `/api/notes/{id}` | user | 200 note | 401, 403, 404 | Show own note with `bodyHtml` (rendered and sanitised) | FR-5, FR-9 | S1 |
+| PUT | `/api/notes/{id}` | user | 200 note | 400, 401, 403, 404, 422 (incl. `ownerId` in body) | Replace title, body, week, tags, links; set `updatedAt` | FR-3, FR-4, FR-5, FR-9 | S2, S4a (links), S3c (`ownerId`, done) |
+| DELETE | `/api/notes/{id}` | user | 204 | 401, 403, 404 | Delete permanently with links, tag links and orphan tags | FR-5, FR-9 | S4a |
+| GET | `/api/tags` | user | 200 array of `{id, name}` | 401, 403 | Own tags, sorted by name | FR-4, FR-9 | S2 |
+| DELETE | `/api/tags/{id}` | user | 204 | 401, 403, 404 | Delete own tag and unlink it from notes (ADR 0005) | FR-4, FR-9 | S2 |
+| GET | `/api/admin/stats` | admin | 200 `{accounts, enabledAccounts, notes, tags}` | 401, 403 | Totals over all users; no per-user values, titles, bodies or tag names (OQ-22) | FR-10, FR-9 | S3c (done) |
 | GET | `/api/info` | anonymous | 200 `{name, version}` | — | Application name and version | — | S0 |
 
 `ownerId` in a note request body gives 422 with `field` = `ownerId`, even when it equals the current
@@ -162,17 +163,17 @@ With OIDC and Keycloak (ADR 0008, roadmap S3a and S5), `/login`, the sign-in for
 | POST | `/admin/accounts` | admin | Create account with initial password and roles | FR-2 |
 | POST | `/admin/accounts/{id}/disable` | admin | Disable account, end its sessions | FR-2 |
 | POST | `/admin/accounts/{id}/password` | admin | Set new initial password, end sessions | FR-2 |
-| GET | `/` | any signed-in | Redirect to `/notes` (learner) or `/admin/accounts` | FR-1 |
-| GET | `/notes?q=&tag=&week=&page=` | learner | List, search and filter own notes, 20 per page | FR-6, FR-7, FR-9 |
-| GET | `/notes/new` | learner | New-note form with data-policy notice | FR-3, FR-9 |
-| POST | `/notes` | learner | Create note with tags, links, week | FR-3, FR-4 |
-| GET | `/notes/{id}` | learner | Show note with rendered Markdown | FR-5, FR-9 |
-| GET | `/notes/{id}/edit` | learner | Edit form with data-policy notice | FR-5, FR-9 |
-| PUT | `/notes/{id}` | learner | Save changes (FR-3 and FR-4 rules apply) | FR-5, FR-4 |
-| DELETE | `/notes/{id}` | learner | Delete permanently | FR-5 |
-| GET | `/progress` | learner | 26 weeks: dates, note counts, status, highlight, overall % | FR-8 |
-| PUT | `/progress/start-date` | learner | Set course start date | FR-8 |
-| PUT | `/progress/weeks/{week}` | learner | Set week status | FR-8 |
+| GET | `/` | any signed-in | Redirect to `/notes` (role `user`) or `/admin/accounts` | FR-1 |
+| GET | `/notes?q=&tag=&week=&page=` | user | List, search and filter own notes, 20 per page | FR-6, FR-7, FR-9 |
+| GET | `/notes/new` | user | New-note form with data-policy notice | FR-3, FR-9 |
+| POST | `/notes` | user | Create note with tags, links, week | FR-3, FR-4 |
+| GET | `/notes/{id}` | user | Show note with rendered Markdown | FR-5, FR-9 |
+| GET | `/notes/{id}/edit` | user | Edit form with data-policy notice | FR-5, FR-9 |
+| PUT | `/notes/{id}` | user | Save changes (FR-3 and FR-4 rules apply) | FR-5, FR-4 |
+| DELETE | `/notes/{id}` | user | Delete permanently | FR-5 |
+| GET | `/progress` | user | 26 weeks: dates, note counts, status, highlight, overall % | FR-8 |
+| PUT | `/progress/start-date` | user | Set course start date | FR-8 |
+| PUT | `/progress/weeks/{week}` | user | Set week status | FR-8 |
 | GET | `/q/health/ready` | anonymous | Readiness for deploy and warm-up checks | NFR-5, NFR-11 |
 
 Rules:
@@ -181,10 +182,10 @@ Rules:
 - Authentication (ADR 0004, superseded by ADR 0008; kept until S5 rewrites it): Quarkus security with SmallRye JWT;
   passwords hashed with bcrypt (NFR-8); the JWT is kept in an `HttpOnly`, `Secure`, `SameSite=Strict`
   cookie, so scripts cannot read it and other sites cannot trigger state changes (FR-1, FR-9).
-  Role checks use `@RolesAllowed("learner")` and `@RolesAllowed("admin")` on every resource;
+  Role checks use `@RolesAllowed("user")` and `@RolesAllowed("admin")` on every resource;
   `/login`, `/q/health/ready` and `/api/info` are the only `@PermitAll` endpoints. The signing key comes from an
   environment variable (section 5). Under ADR 0008 (accepted) Keycloak signs the tokens and the
-  app only verifies them; the role names `learner` and `admin` stay the same as Keycloak realm roles.
+  app only verifies them; the Keycloak realm roles are `user` and `admin` (ADR 0008).
 
 ## 4. Data model
 
@@ -211,14 +212,14 @@ erDiagram
         timestamptz created_at "S1, not null, default now()"
         text subject UK "S3b, not null, token sub, ADR 0008"
         text password_hash "S5, bcrypt, NFR-8"
-        boolean enabled "S5, not null"
+        boolean enabled "S3c, not null, default true"
         int failed_attempts "S5, not null, default 0"
         timestamptz locked_until "S5, nullable"
         timestamptz sessions_valid_after "S5, not null"
     }
     ACCOUNT_ROLE {
         uuid account_id PK, FK "not null"
-        text role PK "CHECK learner or admin"
+        text role PK "CHECK user or admin"
     }
     AUTH_SESSION {
         uuid id PK "JWT sid claim"
@@ -385,8 +386,8 @@ Content-Type: application/problem+json
 - Unit tests: validation, tag normalisation, week-date derivation, progress percentage, lockout rules.
 - `@QuarkusTest` + RestAssured against real PostgreSQL (Dev Services/Testcontainers): every endpoint,
   including role checks and session end on sign-out, disable and reset (FR-1, FR-2).
-- Privacy tests: for each learner endpoint, user B gets 404 or an empty result for user A's data (FR-9).
-  From S3c: a user with only the Admin role gets 403 on learner endpoints; a user with only the Learner role
+- Privacy tests: for each `user`-role endpoint, user B gets 404 or an empty result for user A's data (FR-9).
+  From S3c: a user with only the `admin` role gets 403 on `user`-role endpoints; a user with only the `user` role
   gets 403 on `/api/admin/**`; a user with both roles sees only their own notes, never another user's;
   `/api/admin/stats` returns totals only (FR-10).
 - Security tests: Markdown with `<script>`, raw HTML and `javascript:` links renders inert (FR-5).

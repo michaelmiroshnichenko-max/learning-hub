@@ -1,9 +1,11 @@
 package dev.learninghub.note;
 
 import static io.restassured.RestAssured.given;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -56,5 +58,30 @@ final class NoteApi {
 
     static Response get(long id) {
         return given().accept(ContentType.JSON).when().get("/api/notes/" + id);
+    }
+
+    static Response put(long id, Object body) {
+        return given().contentType(ContentType.JSON).body(body).when().put("/api/notes/" + id);
+    }
+
+    static Response delete(String path) {
+        return given().accept(ContentType.JSON).when().delete(path);
+    }
+
+    /**
+     * FR-9: a foreign id must be indistinguishable from an unknown one. Both give 404 with the same content type and
+     * the same problem body; only the id at the end of {@code instance} (the request path) may differ.
+     */
+    static void assertSameAsUnknownId(Response foreign, Response unknown) {
+        assertEquals(404, foreign.statusCode(), () -> "foreign id: " + foreign.asString());
+        assertEquals(404, unknown.statusCode(), () -> "unknown id: " + unknown.asString());
+        assertEquals(unknown.contentType(), foreign.contentType());
+        assertEquals(problemWithoutId(unknown), problemWithoutId(foreign));
+    }
+
+    private static Map<String, Object> problemWithoutId(Response response) {
+        Map<String, Object> body = new HashMap<>(response.jsonPath().getMap("$"));
+        body.computeIfPresent("instance", (key, value) -> value.toString().replaceAll("/\\d+$", "/{id}"));
+        return body;
     }
 }
