@@ -4,7 +4,7 @@ Date: 2026-11-12
 
 ## Status
 
-Proposed. The final decision will be made in week 6.
+Superseded by ADR 0008 (OIDC with Keycloak). Was Proposed; the final decision was made in week 6.
 
 ## Context
 
