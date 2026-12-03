@@ -12,6 +12,8 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.learninghub.TestDb;
 import dev.learninghub.TestUser;
@@ -19,7 +21,9 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.path.json.JsonPath;
 import io.restassured.response.Response;
 import jakarta.inject.Inject;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -85,11 +89,54 @@ class NotePrivacyTest {
     }
 
     @Test
-    void fr9_noteCreatedByBIsOwnedByB() {
+    @Tag("FR-1")
+    void fr1_fr9_noteCreatedByBIsOwnedByBsAccountIdNotBySubject() {
         BOB.signIn();
         long id = NoteApi.createId(validNote());
 
         assertEquals(Optional.of(BOB.id()), TestDb.noteOwner(dataSource, id));
+        assertNotEquals(BOB.subject(), BOB.id());
+    }
+
+    /** S3c turns a client ownerId into 422: replace the 201 check below and assert that nothing was stored. */
+    @Test
+    void fr9_ownerIdOfAnotherAccountInBodyIsIgnored() {
+        BOB.signIn();
+        Map<String, Object> body = validNote();
+        body.put("ownerId", ALICE.id());
+
+        Response response = post(body);
+
+        response.then().statusCode(201);
+        assertEquals(Optional.of(BOB.id()), TestDb.noteOwner(dataSource, response.jsonPath().getLong("id")));
+    }
+
+    @Test
+    void fr9_listReturnsOnlyOwnNotesAndCountsOnlyThem() {
+        TestDb.insertNote(dataSource, ALICE.id(), "A's note in B's list?");
+        BOB.signIn();
+        long own = NoteApi.createId(validNote());
+        long bobsNotes = TestDb.queryLong(dataSource, "SELECT count(*) FROM note WHERE owner_id = ?",
+                UUID.fromString(BOB.id()));
+
+        JsonPath page = given().queryParam("size", 100).when().get("/api/notes")
+                .then().statusCode(200).extract().jsonPath();
+
+        assertEquals(bobsNotes, page.getLong("totalItems"));
+        List<Long> ids = page.getList("items.id", Long.class);
+        assertTrue(ids.contains(own));
+        Long[] params = ids.toArray(Long[]::new);
+        String placeholders = String.join(",", Collections.nCopies(params.length, "?"));
+        assertEquals(0, TestDb.queryLong(dataSource,
+                "SELECT count(*) FROM note WHERE owner_id <> ? AND id IN (" + placeholders + ")",
+                concat(UUID.fromString(BOB.id()), params)));
+    }
+
+    private static Object[] concat(Object first, Object[] rest) {
+        Object[] all = new Object[rest.length + 1];
+        all[0] = first;
+        System.arraycopy(rest, 0, all, 1, rest.length);
+        return all;
     }
 
     @Test

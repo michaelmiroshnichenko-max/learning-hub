@@ -1,11 +1,10 @@
 package dev.learninghub.account;
 
-import static dev.learninghub.TestUsers.LEARNER_A;
-import static dev.learninghub.TestUsers.LEARNER_B;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.learninghub.TestDb;
+import dev.learninghub.TestUser;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import java.io.IOException;
@@ -17,18 +16,28 @@ import java.util.UUID;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 
-/** S1.3: two learners are seeded from db/seed, and that location is never enabled in production. */
+/**
+ * S1.3, S3b: the test seed (db/seed) maps alice, bob and carol to accounts by their realm subject, dave has none,
+ * and that location is never enabled in production.
+ */
 @QuarkusTest
 class SeedLocationTest {
+
+    /** Account ids of the dev seed (db/dev-seed). */
+    private static final UUID DEV_ALICE = UUID.fromString("d0000000-0000-4000-8000-0000000a11ce");
+    private static final UUID DEV_BOB = UUID.fromString("d0000000-0000-4000-8000-000000000b0b");
 
     @Inject
     DataSource dataSource;
 
     @Test
-    void seedLearnersExistInTestProfile() {
-        assertEquals(Optional.of("2"), TestDb.queryString(dataSource,
-                "SELECT count(*)::text FROM account WHERE id IN (?, ?)",
-                UUID.fromString(LEARNER_A), UUID.fromString(LEARNER_B)));
+    void seedAccountsMatchTestUsers() {
+        for (TestUser user : List.of(TestUser.ALICE, TestUser.BOB, TestUser.CAROL)) {
+            assertEquals(Optional.of(user.id()), TestDb.queryString(dataSource,
+                    "SELECT id::text FROM account WHERE subject = ? AND login = ?", user.subject(), user.username()));
+        }
+        assertEquals(Optional.of("0"), TestDb.queryString(dataSource,
+                "SELECT count(*)::text FROM account WHERE subject = ?", TestUser.DAVE.subject()));
     }
 
     @Test
@@ -59,6 +68,6 @@ class SeedLocationTest {
         assertEquals(Optional.of("0"), TestDb.queryString(dataSource,
                 "SELECT count(*)::text FROM flyway_schema_history WHERE script LIKE '%dev_seed%'"));
         assertEquals(Optional.of("0"), TestDb.queryString(dataSource,
-                "SELECT count(*)::text FROM account WHERE login IN ('dev-user', 'other-user')"));
+                "SELECT count(*)::text FROM account WHERE id IN (?, ?)", DEV_ALICE, DEV_BOB));
     }
 }

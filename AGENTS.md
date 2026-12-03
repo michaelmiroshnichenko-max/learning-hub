@@ -18,8 +18,13 @@
   Dev Services run in dev/test (Docker required); outside dev/test it comes from env. Every JAX-RS endpoint needs
   `@RolesAllowed`, `@Authenticated` or `@PermitAll` (`deny-unannotated-endpoints=true`)
 - Dev/test realm `learning-hub`: `src/dev/keycloak/learning-hub-realm.json` (outside the jar; client
-  `learning-hub-api`, dev-only secret `secret`). Users alice (user, admin), bob, carol (user) with fixed ids;
+  `learning-hub-api`, dev-only secret `secret`). Users alice (user, admin), bob, carol, dave (user) with fixed ids;
   password = username. Prod: `QUARKUS_OIDC_AUTH_SERVER_URL`, `QUARKUS_OIDC_CREDENTIALS_SECRET` env only
+- From S3b (ADR 0008): `shared/CurrentUser` (`@RequestScoped`) is the only source of the owner: token `sub` ->
+  `account.subject` -> `account.id`. Missing or unknown subject -> 401, never auto-created; no dev fallback.
+  Feature code gets `currentUser.id()` and passes the owner explicitly; never read the token or principal elsewhere
+- Dev data: alice (150 notes, 25 tags) and bob (20 notes, 5 tags), password = username; `account.id` != subject.
+  Tests: `TestUser` (alice, bob, carol with accounts from `db/seed`; dave has none)
 - From S1 (ADR 0003, 0005): PostgreSQL, Flyway, Hibernate ORM with Panache, Hibernate Validator
 - From S1: commonmark-java + OWASP java-html-sanitizer render note bodies to safe `bodyHtml` (FR-5)
 - Surefire/failsafe run with `-Duser.timezone=UTC` (PostgreSQL rejects some legacy JVM zone ids)
