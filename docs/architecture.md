@@ -1,11 +1,12 @@
 # Learning Hub — Architecture
 
-Status: Draft v0.2 · Date: 2026-12-02 · Sources: docs/requirements.md, docs/adr/0001-0006
+Status: Draft v0.3 · Date: 2026-12-03 · Sources: docs/requirements.md, docs/adr/0001-0006, 0008
 Scope: phase 2 (FR-1 to FR-10). Every element below cites the FR or NFR it exists for.
 
-> Identity is being moved to OIDC with Keycloak (roadmap S3a-S3c). That change is pending ADR 0008, which
-> will supersede ADR 0004. Until ADR 0008 is accepted, the session model in sections 3.2 and 4 (own JWT,
-> `auth_session`) describes ADR 0004 and may change.
+> Identity uses OIDC with Keycloak (ADR 0008, accepted; supersedes ADR 0004). The app verifies Keycloak
+> bearer tokens and maps the token subject to `account.id` through `account.subject` (S3b). The session
+> model in sections 3.2 and 4 (own JWT, `auth_session`, sign-in columns on `account`) still describes the
+> superseded ADR 0004 and is replaced by Keycloak realm settings in S5 and S6.
 
 ## 1. Context and containers
 
@@ -77,11 +78,15 @@ flowchart TD
   No other module may call them (FR-9).
 - `note` and `progress` get the current user's id from `shared` (current-user lookup), not from
   `account` or `auth`. Their `owner_id` columns are foreign keys to `account.id` at database level only.
+- Current-user lookup (ADR 0008, from S3b): `CurrentUser` takes the token subject (principal name,
+  `principal-claim=sub`), finds the `account` row with that `subject` and returns its `account.id`.
+  An unknown subject gives 401; no account is created on first sign-in, and there is no dev fallback.
 - `shared` depends on no feature module.
 - Schema order: the `account` table is created first with only `id`, `login`, `created_at`, because
   `owner_id` needs it. Sign-in columns and the other `account` and `auth` tables are added later by new
-  migrations (ADR 0003). Dev and test profiles seed two learner accounts from a separate Flyway
-  location that is never enabled in production.
+  migrations (ADR 0003); `subject` is added in S3b (ADR 0008). Dev and test profiles seed learner
+  accounts from a separate Flyway location that is never enabled in production; from S3b these accounts
+  belong to realm users (`subject` = their fixed realm id).
 
 ## 3. API
 
@@ -91,8 +96,8 @@ Two kinds of endpoints call the same `note` services and apply the same rules:
   full pages or HTML fragments.
 
 Every endpoint except sign-in and health requires a valid access token from S3a on (FR-1). From S3a, tests
-sign in with real Keycloak Dev Services tokens (`KeycloakTestClient`); until S3b the token subject is used as
-the account id.
+sign in with real Keycloak Dev Services tokens (`KeycloakTestClient`). From S3b the token subject is mapped
+to `account.id` through `account.subject` (section 2); until then the subject is used as the account id.
 Role `learner` endpoints always filter by the current user's id (FR-9).
 
 ### 3.1 JSON API (ADR 0006)
@@ -144,7 +149,7 @@ Note request (`POST`, `PUT`) and response; ids are numbers, times are ISO-8601 U
 
 ### 3.2 HTML pages (ADR 0002; note pages in S4H, others in S5, S6, S8)
 
-With OIDC and Keycloak (pending ADR 0008, roadmap S3a and S5), `/login`, the sign-in form, lockout and the
+With OIDC and Keycloak (ADR 0008, roadmap S3a and S5), `/login`, the sign-in form, lockout and the
 `/admin/accounts` actions move to Keycloak; the rows below then only redirect or link to it.
 
 | Method | Path | Role | Purpose | FR |
@@ -172,12 +177,12 @@ With OIDC and Keycloak (pending ADR 0008, roadmap S3a and S5), `/login`, the sig
 Rules:
 - A note or tag id that is unknown or owned by another user returns the same 404, in JSON and HTML (FR-9).
 - `PUT` and `DELETE` are sent by HTMX (`hx-put`, `hx-delete`) (FR-5, FR-8).
-- Authentication (ADR 0004, applies once it is accepted in week 6): Quarkus security with SmallRye JWT;
+- Authentication (ADR 0004, superseded by ADR 0008; kept until S5 rewrites it): Quarkus security with SmallRye JWT;
   passwords hashed with bcrypt (NFR-8); the JWT is kept in an `HttpOnly`, `Secure`, `SameSite=Strict`
   cookie, so scripts cannot read it and other sites cannot trigger state changes (FR-1, FR-9).
   Role checks use `@RolesAllowed("learner")` and `@RolesAllowed("admin")` on every resource;
   `/login`, `/q/health/ready` and `/api/info` are the only `@PermitAll` endpoints. The signing key comes from an
-  environment variable (section 5). If ADR 0008 (Keycloak) is accepted, Keycloak signs the tokens and the
+  environment variable (section 5). Under ADR 0008 (accepted) Keycloak signs the tokens and the
   app only verifies them; the role names `learner` and `admin` stay the same as Keycloak realm roles.
 
 ## 4. Data model
@@ -203,6 +208,7 @@ erDiagram
         uuid id PK "S1"
         text login UK "S1, not null, OQ-16"
         timestamptz created_at "S1, not null, default now()"
+        text subject UK "S3b, not null, token sub, ADR 0008"
         text password_hash "S5, bcrypt, NFR-8"
         boolean enabled "S5, not null"
         int failed_attempts "S5, not null, default 0"
@@ -259,6 +265,7 @@ Constraints and indexes beyond primary keys:
 
 | Table | Constraint or index | Why |
 |-------|---------------------|-----|
+| `account` | `UNIQUE (subject)`; also serves the current-user lookup by subject | FR-1, FR-9, ADR 0008 |
 | `note` | `CHECK (course_week BETWEEN 1 AND 26)` | FR-3 |
 | `note` | index `(owner_id, updated_at DESC, id DESC)` | Owner filter and default sort (FR-6, FR-9, NFR-4) |
 | `tag` | `UNIQUE (owner_id, name)`; also serves lookups by name | FR-4, FR-9 |
@@ -409,7 +416,7 @@ on every query, new FRs and ADRs before code.
 - Hosting and backup provider (NFR-1, NFR-5, NFR-6, NFR-7): ADR 0007, decided in roadmap stage S7 (week 6).
 - Open questions that change sections 3-5 must be answered before the stage that needs them;
   docs/roadmap.md lists them per stage.
-- ADR 0004 is Proposed; the session model in section 4 assumes it. Roadmap S3a-S3c move identity to OIDC
-  with Keycloak; ADR 0008 must be written and accepted before S3a merges, and then supersedes ADR 0004.
-  Keycloak hosting must still meet NFR-1 and NFR-5 (ADR 0007).
+- ADR 0008 (OIDC with Keycloak) is accepted and supersedes ADR 0004. The session model in sections 3.2
+  and 4 still follows ADR 0004 and is rewritten in S5 and S6. Keycloak hosting must still meet NFR-1 and
+  NFR-5 (ADR 0007); otherwise ADR 0008 is revisited.
 - OQ-22 (small totals in `/api/admin/stats`) and OQ-23 (learning status, stage S3d) are open.
