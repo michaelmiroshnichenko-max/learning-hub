@@ -2379,6 +2379,26 @@
         "default-roles-learning-hub",
         "user"
       ]
+    },
+    {
+      "id": "e1250000-0000-4000-8000-000000000005",
+      "username": "erin",
+      "email": "erin@learning-hub.test",
+      "firstName": "Erin",
+      "lastName": "Test",
+      "enabled": true,
+      "emailVerified": true,
+      "requiredActions": [],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "erin",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "admin"
+      ]
     }
   ]
 }

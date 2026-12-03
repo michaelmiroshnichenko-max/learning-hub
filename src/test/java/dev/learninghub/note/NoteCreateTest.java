@@ -1,7 +1,6 @@
 package dev.learninghub.note;
 
 import static dev.learninghub.TestUser.ALICE;
-import static dev.learninghub.TestUser.BOB;
 import static dev.learninghub.note.NoteApi.PROBLEM_JSON;
 import static dev.learninghub.note.NoteApi.create;
 import static dev.learninghub.note.NoteApi.get;
@@ -95,11 +94,11 @@ class NoteCreateTest {
         assertEquals(Optional.of(ALICE.id()), TestDb.noteOwner(dataSource, id));
     }
 
+    /** ownerId in the body is rejected from S3c (NotePrivacyTest, NoteAccessTest); a client id is still ignored. */
     @Test
     @Tag("FR-9")
-    void fr3_fr9_ownerIdInRequestBodyIsIgnored() {
+    void fr3_fr9_idInRequestBodyIsIgnored() {
         Map<String, Object> body = validNote();
-        body.put("ownerId", BOB.id());
         body.put("id", 1);
 
         long id = create(body).jsonPath().getLong("id");
