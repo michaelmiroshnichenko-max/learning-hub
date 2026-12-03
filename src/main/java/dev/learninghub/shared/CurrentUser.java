@@ -1,9 +1,8 @@
 package dev.learninghub.shared;
 
+import io.quarkus.security.UnauthorizedException;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.persistence.EntityManager;
-import jakarta.ws.rs.NotAuthorizedException;
-import jakarta.ws.rs.core.Response;
 import java.util.List;
 import java.util.UUID;
 import org.eclipse.microprofile.jwt.Claims;
@@ -62,7 +61,8 @@ public class CurrentUser {
         return UUID.fromString(ids.getFirst().toString());
     }
 
-    private static NotAuthorizedException unauthorized() {
-        return new NotAuthorizedException(Response.status(Response.Status.UNAUTHORIZED).build());
+    /** Same exception as a missing token, so every 401 gets the {@code WWW-Authenticate: Bearer} challenge. */
+    private static UnauthorizedException unauthorized() {
+        return new UnauthorizedException();
     }
 }

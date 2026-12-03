@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import dev.learninghub.TestUser;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
-import jakarta.ws.rs.NotAuthorizedException;
+import io.quarkus.security.UnauthorizedException;
 import java.util.Set;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 import org.junit.jupiter.api.Tag;
@@ -45,7 +45,7 @@ class MeResourceTest {
 
     @Test
     void tokenWithoutSubjectFailsClosed() {
-        assertThrows(NotAuthorizedException.class, () -> new CurrentUser(new TokenWithoutClaims(), null).subject());
+        assertThrows(UnauthorizedException.class, () -> new CurrentUser(new TokenWithoutClaims(), null).subject());
     }
 
     private static final class TokenWithoutClaims implements JsonWebToken {

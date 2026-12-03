@@ -2,6 +2,7 @@ package dev.learninghub.shared;
 
 import static dev.learninghub.TestUser.DAVE;
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import dev.learninghub.TestDb;
@@ -32,7 +33,8 @@ class UnknownSubjectTest {
                 .contentType(ContentType.JSON).body("{\"title\":\"t\",\"body\":\"b\"}")
                 .when().request(method, path)
                 .then()
-                .statusCode(401);
+                .statusCode(401)
+                .header("WWW-Authenticate", startsWith("Bearer"));
 
         assertEquals(0, TestDb.queryLong(dataSource, "SELECT count(*) FROM account WHERE subject = ?",
                 DAVE.subject()));
