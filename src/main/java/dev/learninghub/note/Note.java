@@ -6,6 +6,8 @@ import io.quarkus.panache.common.Parameters;
 import io.quarkus.panache.common.Sort;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
@@ -14,10 +16,12 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -48,6 +52,11 @@ public class Note extends PanacheEntity {
     @Column(name = "updated_at", nullable = false)
     public Instant updatedAt;
 
+    /** FR-11; change it only through {@link #changeStatus}. The database default is NEW as well. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
+    public LearningStatus status = LearningStatus.NEW;
+
     /** Lazy and never fetch-joined in paged queries; lists load tags for a whole page in one query. */
     @ManyToMany
     @JoinTable(name = "note_tag",
@@ -59,27 +68,63 @@ public class Note extends PanacheEntity {
         return find("id = ?1 and ownerId = ?2", id, ownerId).firstResultOptional();
     }
 
+    /**
+     * The only place that decides learning-status transitions (FR-11): every status may change to every other,
+     * including back to an earlier one. Setting the current status changes nothing and returns false. The status
+     * is not note content, so {@code updatedAt} and the list order stay as they are.
+     */
+    public boolean changeStatus(LearningStatus target) {
+        Objects.requireNonNull(target, "target");
+        if (status == target) {
+            return false;
+        }
+        status = target;
+        return true;
+    }
+
+    /** Own notes per learning status, optionally only those with the given (normalised) tag name (FR-11, FR-9). */
+    public static Map<LearningStatus, Long> countByStatus(UUID ownerId, String tagName) {
+        String where = tagName == null ? ""
+                : " and exists (select 1 from n.tags t where t.ownerId = :owner and t.name = :tag)";
+        var query = getEntityManager().createQuery(
+                        "select n.status, count(n) from Note n where n.ownerId = :owner" + where + " group by n.status",
+                        Object[].class)
+                .setParameter("owner", ownerId);
+        if (tagName != null) {
+            query.setParameter("tag", tagName);
+        }
+        Map<LearningStatus, Long> counts = new EnumMap<>(LearningStatus.class);
+        for (LearningStatus status : LearningStatus.values()) {
+            counts.put(status, 0L);
+        }
+        query.getResultList().forEach(row -> counts.put((LearningStatus) row[0], (Long) row[1]));
+        return counts;
+    }
+
     /** Columns of a list item; projecting keeps the body and the tags collection out of the page query. */
-    public record Row(Long id, String title, Short courseWeek, Instant updatedAt) {
+    public record Row(Long id, String title, Short courseWeek, LearningStatus status, Instant updatedAt) {
     }
 
     /**
      * Own notes, newest updated first with id as tie-breaker (ADR 0006). With tags, a note must have all of
      * them: the subquery keeps notes whose matching tag count equals the number of distinct names (FR-7).
+     * With a status, only notes in that learning status (FR-11).
      */
-    public static PanacheQuery<Row> findRows(UUID ownerId, List<String> tagNames) {
+    public static PanacheQuery<Row> findRows(UUID ownerId, List<String> tagNames, LearningStatus status) {
         Sort sort = Sort.descending("updatedAt", "id");
-        if (tagNames.isEmpty()) {
-            return find("ownerId = :owner", sort, Parameters.with("owner", ownerId)).project(Row.class);
+        Parameters params = Parameters.with("owner", ownerId);
+        StringBuilder where = new StringBuilder("ownerId = :owner");
+        if (status != null) {
+            where.append(" and status = :status");
+            params.and("status", status);
         }
-        return find("""
-                        ownerId = :owner and id in (
-                            select n.id from Note n join n.tags t
-                            where n.ownerId = :owner and t.ownerId = :owner and t.name in :tags
-                            group by n.id having count(t) = :tagCount)""",
-                sort,
-                Parameters.with("owner", ownerId).and("tags", tagNames).and("tagCount", (long) tagNames.size()))
-                .project(Row.class);
+        if (!tagNames.isEmpty()) {
+            where.append(" and id in (select n.id from Note n join n.tags t"
+                    + " where n.ownerId = :owner and t.ownerId = :owner and t.name in :tags"
+                    + " group by n.id having count(t) = :tagCount)");
+            params.and("tags", tagNames).and("tagCount", (long) tagNames.size());
+        }
+        return find(where.toString(), sort, params).project(Row.class);
     }
 
     /** Tag names of the given notes in one query (no N+1), sorted by name per note. */

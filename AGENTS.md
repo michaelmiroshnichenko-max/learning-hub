@@ -38,7 +38,7 @@ src/main/java/dev/learninghub/
   shared/      cross-cutting: problem details, current user, layout, /api/info
   account/     FR-2  (later)
   auth/        FR-1  (later)
-  note/        FR-3..FR-7, FR-9 (later)
+  note/        FR-3..FR-7, FR-9, FR-11 (later)
   progress/    FR-8  (later)
 src/main/resources/application.properties
 src/test/java/dev/learninghub/<module>/   tests mirror the main package

@@ -11,6 +11,7 @@ public record NoteResponse(
         String bodyHtml,
         Integer courseWeek,
         List<String> tags,
+        LearningStatus status,
         Instant createdAt,
         Instant updatedAt) {
 }

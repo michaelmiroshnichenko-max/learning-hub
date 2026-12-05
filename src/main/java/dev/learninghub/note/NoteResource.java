@@ -10,6 +10,7 @@ import jakarta.ws.rs.BeanParam;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.NotFoundException;
+import jakarta.ws.rs.PATCH;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
@@ -64,16 +65,16 @@ public class NoteResource {
     }
 
     @GET
-    @Operation(summary = "List own notes, newest updated first, optionally filtered by tags (FR-6, FR-7, FR-9)")
+    @Operation(summary = "List own notes, newest updated first, optionally filtered by tags and learning status (FR-6, FR-7, FR-9, FR-11)")
     @APIResponse(responseCode = "200", description = "Page envelope; page is 0-based", content = @Content(
             mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = NotePage.class)))
     @APIResponse(responseCode = "401", description = "Not signed in", content = @Content(
             mediaType = ProblemExceptionMappers.PROBLEM_JSON, schema = @Schema(implementation = Problem.class)))
-    @APIResponse(responseCode = "422", description = "Invalid page or size; errors[] names the parameter",
+    @APIResponse(responseCode = "422", description = "Invalid page, size or status; errors[] names the parameter",
             content = @Content(mediaType = ProblemExceptionMappers.PROBLEM_JSON,
                     schema = @Schema(implementation = Problem.class)))
     public NotePage list(@BeanParam @Valid NoteListQuery query) {
-        return noteService.list(currentUser.id(), query.page, query.size, query.tag);
+        return noteService.list(currentUser.id(), query.page, query.size, query.tag, query.learningStatus());
     }
 
     @GET
@@ -109,5 +110,31 @@ public class NoteResource {
             @PathParam("id") long id,
             @Valid @NotNull(message = "request body is required") NoteRequest request) {
         return noteService.update(id, currentUser.id(), request).orElseThrow(NotFoundException::new);
+    }
+
+    @PATCH
+    @Path("/{id}/status")
+    @Operation(summary = "Set an own note's learning status; any change is allowed, updatedAt stays (FR-11)")
+    @APIResponse(responseCode = "200", description = "The note with its new status; the same status changes nothing",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON,
+                    schema = @Schema(implementation = NoteResponse.class)))
+    @APIResponse(responseCode = "400", description = "Malformed JSON", content = @Content(
+            mediaType = ProblemExceptionMappers.PROBLEM_JSON, schema = @Schema(implementation = Problem.class)))
+    @APIResponse(responseCode = "401", description = "Not signed in", content = @Content(
+            mediaType = ProblemExceptionMappers.PROBLEM_JSON, schema = @Schema(implementation = Problem.class)))
+    @APIResponse(responseCode = "403", description = "Signed in without the user role", content = @Content(
+            mediaType = ProblemExceptionMappers.PROBLEM_JSON, schema = @Schema(implementation = Problem.class)))
+    @APIResponse(responseCode = "404", description = "Unknown id or not owned by the current learner (FR-9)",
+            content = @Content(mediaType = ProblemExceptionMappers.PROBLEM_JSON,
+                    schema = @Schema(implementation = Problem.class)))
+    @APIResponse(responseCode = "422",
+            description = "status missing or not NEW, LEARNING or LEARNED; errors[] names status and the allowed values",
+            content = @Content(mediaType = ProblemExceptionMappers.PROBLEM_JSON,
+                    schema = @Schema(implementation = Problem.class)))
+    public NoteResponse changeStatus(
+            @PathParam("id") long id,
+            @Valid @NotNull(message = "request body is required") StatusRequest request) {
+        return noteService.changeStatus(id, currentUser.id(), request.learningStatus())
+                .orElseThrow(NotFoundException::new);
     }
 }
