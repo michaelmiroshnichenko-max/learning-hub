@@ -153,6 +153,31 @@ As an Admin, I want to see system-wide totals so that I can watch usage against 
 - If a user without the Admin role requests system statistics, then the system shall deny it (FR-2).
 - Whether small totals may reveal another user's count (for example with two users): OQ-22.
 
+### FR-11 Learning status of notes
+As a Learner, I want to mark how well I know each note so that I see what still needs study.
+- When a Learner creates a note, the system shall set its learning status to "new".
+- When a Learner sets the learning status of one of their notes to new, learning or learned, the
+  system shall save it, from any status to any other status, including back to an earlier one.
+- If the new learning status equals the current one, then the system shall accept the request and
+  change nothing.
+- If a learning status other than new, learning or learned is given, then the system shall reject
+  the request, name the field, list the allowed values and change nothing.
+- If a Learner sets the learning status of a note they do not own or that does not exist, then the
+  system shall respond as if the note does not exist and change nothing (FR-9).
+- When a Learner opens the learning summary, the system shall show the number of their notes in
+  each learning status, the total number of their notes and the percentage with status "learned",
+  rounded down to a whole number.
+- If the summary covers no notes, then the system shall show 0 for every count and 0 %.
+- When a Learner limits the summary to one of their tags, the system shall count only their notes
+  that have that tag.
+- If the summary is limited to a tag the Learner does not own or that does not exist, then the
+  system shall respond as if the tag does not exist (FR-9).
+- When a Learner filters the note list by a learning status, the system shall return only notes
+  with that status, combined with the criteria of FR-6 and FR-7.
+- If the summary or the note list counts notes, then the system shall never count notes of other users.
+- The system shall keep learning status independent of week status (FR-8): changing one shall not
+  change the other.
+
 ## 4. Non-functional requirements
 
 - NFR-1 Cost: Hosting, data storage, CI and backups shall run on free tiers; recurring cost shall be $0/month.
@@ -232,6 +257,9 @@ As an Admin, I want to see system-wide totals so that I can watch usage against 
 - OQ-23 Learning status (Practice 4): what does "learning status" mean (per note, per tag or per course
   week), which values does it have, who sets it, and how does it relate to week status (FR-8)?
   Stage S3d starts only after this is answered and written as an FR.
+  *Answered (2026-12-05): per note, values new, learning, learned (default new), set only by the
+  owning Learner, any change allowed, independent of week status; summary per status with % learned,
+  optionally per tag; note list filter by status. Written as FR-11.*
 
 ## 8. Glossary
 - Learner: user role that owns notes and progress.
@@ -244,6 +272,7 @@ As an Admin, I want to see system-wide totals so that I can watch usage against 
 - Course week: number 1-26 of the 6-month study course; dated from the Learner's course start date.
 - Week status: Learner-set state of a course week: not started, in progress, done.
 - Overall progress: percentage of course weeks with status "done".
+- Learning status: Learner-set state of a note: new, learning, learned; independent of week status (FR-11).
 - Session: period of signed-in access; ends on sign-out, 8 h inactivity, disable or password reset.
 - Lockout: 15-minute sign-in block after 5 consecutive failed attempts.
 - Cold start: delay of the first request after the free-tier host has been idle.

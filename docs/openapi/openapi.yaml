@@ -3,6 +3,7 @@ openapi: 3.1.0
 tags:
 - name: Admin
 - name: Notes
+- name: Progress
 - name: Tags
 components:
   schemas:
@@ -25,6 +26,28 @@ components:
       format: date-time
       examples:
       - 2022-03-10T16:15:50Z
+    LearningProgress:
+      type: object
+      properties:
+        tag:
+          type: string
+        counts:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+        total:
+          type: integer
+          format: int64
+        learnedPercent:
+          type: integer
+          format: int32
+    LearningStatus:
+      type: string
+      enum:
+      - NEW
+      - LEARNING
+      - LEARNED
     Me:
       type: object
       properties:
@@ -99,6 +122,8 @@ components:
           type: array
           items:
             type: string
+        status:
+          $ref: "#/components/schemas/LearningStatus"
         createdAt:
           $ref: "#/components/schemas/Instant"
         updatedAt:
@@ -118,6 +143,8 @@ components:
           type: array
           items:
             type: string
+        status:
+          $ref: "#/components/schemas/LearningStatus"
         updatedAt:
           $ref: "#/components/schemas/Instant"
     Problem:
@@ -153,6 +180,18 @@ components:
         tags:
           type: integer
           format: int64
+    StatusRequest:
+      type: object
+      required:
+      - status
+      properties:
+        status:
+          type: string
+          enum:
+          - NEW
+          - LEARNING
+          - LEARNED
+          pattern: NEW|LEARNING|LEARNED
     TagResponse:
       type: object
       properties:
@@ -227,7 +266,7 @@ paths:
   /api/notes:
     get:
       summary: "List own notes, newest updated first, optionally filtered by tags\
-        \ (FR-6, FR-7, FR-9)"
+        \ and learning status (FR-6, FR-7, FR-9, FR-11)"
       tags:
       - Notes
       parameters:
@@ -249,6 +288,13 @@ paths:
           maximum: 100
           minimum: 1
           default: 20
+      - description: "Learning status NEW, LEARNING or LEARNED; only notes in that\
+          \ status (FR-11)"
+        name: status
+        in: query
+        schema:
+          type: string
+          pattern: NEW|LEARNING|LEARNED
       - description: Tag name; repeat to require all given tags. Case is ignored;
           an unknown tag gives an empty page
         name: tag
@@ -271,7 +317,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "422":
-          description: "Invalid page or size; errors[] names the parameter"
+          description: "Invalid page, size or status; errors[] names the parameter"
           content:
             application/problem+json:
               schema:
@@ -415,6 +461,102 @@ paths:
                 $ref: "#/components/schemas/Problem"
         "403":
           description: Not Allowed
+      security:
+      - SecurityScheme:
+        - user
+  /api/notes/{id}/status:
+    patch:
+      summary: "Set an own note's learning status; any change is allowed, updatedAt\
+        \ stays (FR-11)"
+      tags:
+      - Notes
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StatusRequest"
+        required: true
+      responses:
+        "200":
+          description: The note with its new status; the same status changes nothing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NoteResponse"
+        "400":
+          description: Malformed JSON
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          description: Not signed in
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "403":
+          description: Signed in without the user role
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          description: Unknown id or not owned by the current learner (FR-9)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          description: "status missing or not NEW, LEARNING or LEARNED; errors[] names\
+            \ status and the allowed values"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+      security:
+      - SecurityScheme:
+        - user
+  /api/progress:
+    get:
+      summary: "Count own notes per learning status with the learned percentage (FR-11,\
+        \ FR-9)"
+      tags:
+      - Progress
+      parameters:
+      - description: Only notes with this tag; case is ignored. An unknown tag or
+          another user's tag gives all zeros (FR-9)
+        name: tag
+        in: query
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "Counts for NEW, LEARNING and LEARNED (zeros included), total\
+            \ and learnedPercent rounded down"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LearningProgress"
+        "401":
+          description: Not signed in
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "403":
+          description: Signed in without the user role
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
       security:
       - SecurityScheme:
         - user

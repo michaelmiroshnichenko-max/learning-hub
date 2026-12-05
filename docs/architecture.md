@@ -49,7 +49,7 @@ A module exposes only its `api` sub-package; everything else is internal.
 | `shared` | Problem details, validation mapping, current-user lookup (account id, login, roles), `GET /api/me`, base layout template | cross-cutting, FR-1 | — |
 | `account` | Accounts, roles, Admin create / disable / reset password, first Admin bootstrap | FR-2 | `account`, `account_role` |
 | `auth` | Sign-in, sign-out, lockout, sessions, inactivity timeout, JWT cookie | FR-1 | `auth_session` |
-| `note` | Notes, tags, source links, Markdown rendering, search and filters, ownership checks | FR-3, FR-4, FR-5, FR-6, FR-7, FR-9 | `note`, `tag`, `note_tag`, `source_link` |
+| `note` | Notes, tags, source links, Markdown rendering, search and filters, learning status and its summary, ownership checks | FR-3, FR-4, FR-5, FR-6, FR-7, FR-9, FR-11 | `note`, `tag`, `note_tag`, `source_link` |
 | `progress` | Course start date, week statuses, notes per week, overall progress | FR-8, FR-9 | `course_start`, `week_progress` |
 | `admin` | System statistics for Admins: reads totals through `account.api` and `note.api` only | FR-10, FR-9 | — |
 
@@ -110,11 +110,13 @@ with a valid token but without the role it returns 403 (FR-1, FR-2, FR-9). Roles
 | Method | Path | Role | Success | Errors | Purpose | FR | Stage |
 |--------|------|------|---------|--------|---------|----|-------|
 | GET | `/api/me` | signed-in | 200 `{sub, username, roles}` | 401 | Current user's token subject, login and roles from the token; nothing about other accounts | FR-1 | S3a |
-| GET | `/api/notes?page=0&size=20&tag=&week=` | user | 200 page envelope | 401, 403, 422 invalid `page`, `size` or `week` | List own notes, sorted `updatedAt desc, id desc`; repeated `tag` means all tags required; `week` 1-26; text query `q` (OQ-1); all given criteria must match; no match gives `items: []`, `totalItems: 0` | FR-6, FR-7, FR-9 | S2 (paging, `tag`), S4 (`q`, `week`) |
+| GET | `/api/notes?page=0&size=20&tag=&week=&status=` | user | 200 page envelope | 401, 403, 422 invalid `page`, `size`, `week` or `status` | List own notes, sorted `updatedAt desc, id desc`; repeated `tag` means all tags required; `week` 1-26; `status` `NEW`, `LEARNING` or `LEARNED`; text query `q` (OQ-1); all given criteria must match; no match gives `items: []`, `totalItems: 0` | FR-6, FR-7, FR-9, FR-11 | S2 (paging, `tag`), S3d (`status`, done), S4 (`q`, `week`) |
 | POST | `/api/notes` | user | 201 + `Location`, note | 400 malformed JSON, 401, 403, 422 validation or `ownerId` in body | Create note with tags, source links, course week; owner = current user | FR-3, FR-4, FR-9 | S1, S2, S4a (links), S3c (`ownerId`, done) |
 | GET | `/api/notes/{id}` | user | 200 note | 401, 403, 404 | Show own note with `bodyHtml` (rendered and sanitised) | FR-5, FR-9 | S1 |
 | PUT | `/api/notes/{id}` | user | 200 note | 400, 401, 403, 404, 422 (incl. `ownerId` in body) | Replace title, body, week, tags, links; set `updatedAt` | FR-3, FR-4, FR-5, FR-9 | S2, S4a (links), S3c (`ownerId`, done) |
 | DELETE | `/api/notes/{id}` | user | 204 | 401, 403, 404 | Delete permanently with links, tag links and orphan tags | FR-5, FR-9 | S4a |
+| PATCH | `/api/notes/{id}/status` | user | 200 note | 400, 401, 403, 404, 422 `status` missing or not `NEW`, `LEARNING`, `LEARNED` | Set own note's learning status; every change allowed, same status changes nothing; `updatedAt` unchanged | FR-11, FR-9 | S3d (done) |
+| GET | `/api/progress?tag=` | user | 200 `{tag, counts: {NEW, LEARNING, LEARNED}, total, learnedPercent}` | 401, 403 | Own notes per learning status, `learnedPercent` rounded down (0 without notes); `tag` limits to own notes with that tag; unknown or another user's tag gives all zeros | FR-11, FR-9 | S3d (done) |
 | GET | `/api/tags` | user | 200 array of `{id, name}` | 401, 403 | Own tags, sorted by name | FR-4, FR-9 | S2 |
 | DELETE | `/api/tags/{id}` | user | 204 | 401, 403, 404 | Delete own tag and unlink it from notes (ADR 0005) | FR-4, FR-9 | S2 |
 | GET | `/api/admin/stats` | admin | 200 `{accounts, enabledAccounts, notes, tags}` | 401, 403 | Totals over all users; no per-user values, titles, bodies or tag names (OQ-22) | FR-10, FR-9 | S3c (done) |
@@ -123,7 +125,9 @@ with a valid token but without the role it returns 403 (FR-1, FR-2, FR-9). Roles
 `ownerId` in a note request body gives 422 with `field` = `ownerId`, even when it equals the current
 user's id (FR-9). The request records have no owner field; the resource rejects such a body instead of
 ignoring it.
-Progress (FR-8) has HTML endpoints only in phase 2 (section 3.2); no FR needs JSON for it.
+Progress by course week (FR-8) has HTML endpoints only in phase 2 (section 3.2); if it needs JSON later it goes
+under `/api/progress/weeks`. `GET /api/progress` is the learning-status summary (FR-11), served by `note`.
+The transition rule lives only in `Note.changeStatus` (FR-11: every change is allowed).
 
 Note request (`POST`, `PUT`) and response; ids are numbers, times are ISO-8601 UTC (ADR 0005):
 
@@ -135,16 +139,18 @@ Note request (`POST`, `PUT`) and response; ids are numbers, times are ISO-8601 U
   "bodyHtml": "<p>Use <code>Page.of(index, size)</code> ...</p>",
   "courseWeek": 5,
   "tags": ["java", "quarkus"],
+  "status": "LEARNING",
   "sourceLinks": ["https://quarkus.io/version/3.40/guides/hibernate-orm-panache"],
   "createdAt": "2026-11-26T15:00:00.123456Z",
   "updatedAt": "2026-11-26T15:00:00.123456Z"
 }
 ```
 
-- Requests send `title`, `body`, `courseWeek`, `tags`, `sourceLinks`; `id`, `bodyHtml` and times are
-  response-only. Request and response bodies are records; entities never cross the API boundary.
+- Requests send `title`, `body`, `courseWeek`, `tags`, `sourceLinks`; `id`, `bodyHtml`, `status` and times are
+  response-only (`status` is set with `PATCH /api/notes/{id}/status`). Request and response bodies are records;
+  entities never cross the API boundary.
 - List page: `{"items": [...], "page": 0, "size": 20, "totalItems": 57, "totalPages": 3}`. Items are
-  summaries (`id`, `title`, `courseWeek`, `tags`, `updatedAt`) without the body. Tags for a page are
+  summaries (`id`, `title`, `courseWeek`, `tags`, `status`, `updatedAt`) without the body. Tags for a page are
   loaded in one query, not per row. A page costs three statements: the projected page query with
   `LIMIT/OFFSET`, its count, and the tags of the page's notes. Collections are never fetch-joined in a
   paged query. Tag names are sorted by code point, not by database collation.
@@ -236,6 +242,7 @@ erDiagram
         smallint course_week "nullable, CHECK 1-26"
         timestamptz created_at "not null"
         timestamptz updated_at "not null"
+        varchar(10) status "S3d, not null, default NEW, CHECK NEW LEARNING LEARNED"
     }
     TAG {
         bigint id PK "tag_seq, INCREMENT BY 50"
@@ -269,6 +276,7 @@ Constraints and indexes beyond primary keys:
 |-------|---------------------|-----|
 | `account` | `UNIQUE (subject)`; also serves the current-user lookup by subject | FR-1, FR-9, ADR 0008 |
 | `note` | `CHECK (course_week BETWEEN 1 AND 26)` | FR-3 |
+| `note` | `CHECK (status IN ('NEW', 'LEARNING', 'LEARNED'))`, `NOT NULL DEFAULT 'NEW'` (V6) | FR-11 |
 | `note` | index `(owner_id, updated_at DESC, id DESC)` | Owner filter and default sort (FR-6, FR-9, NFR-4) |
 | `tag` | `UNIQUE (owner_id, name)`; also serves lookups by name | FR-4, FR-9 |
 | `note_tag` | primary key `(note_id, tag_id)`; index `(tag_id, note_id)` | Tags of a page; cascade from `tag`, tag filter as index-only scan (FR-7) |
@@ -421,4 +429,4 @@ on every query, new FRs and ADRs before code.
 - ADR 0008 (OIDC with Keycloak) is accepted and supersedes ADR 0004. The session model in sections 3.2
   and 4 still follows ADR 0004 and is rewritten in S5 and S6. Keycloak hosting must still meet NFR-1 and
   NFR-5 (ADR 0007); otherwise ADR 0008 is revisited.
-- OQ-22 (small totals in `/api/admin/stats`) and OQ-23 (learning status, stage S3d) are open.
+- OQ-22 (small totals in `/api/admin/stats`) is open. OQ-23 is answered as FR-11 (learning status per note, stage S3d).

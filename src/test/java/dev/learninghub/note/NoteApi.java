@@ -68,9 +68,27 @@ final class NoteApi {
         return given().accept(ContentType.JSON).when().delete(path);
     }
 
+    /** {@code PATCH /api/notes/{id}/status} with {@code {"status": status}}; a null status sends {@code {}}. */
+    static Response patchStatus(long id, String status) {
+        Map<String, Object> body = new HashMap<>();
+        if (status != null) {
+            body.put("status", status);
+        }
+        return given().contentType(ContentType.JSON).body(body).when().patch("/api/notes/" + id + "/status");
+    }
+
+    /** {@code GET /api/progress}, limited to one tag when {@code tag} is not null. */
+    static Response progress(String tag) {
+        var request = given().accept(ContentType.JSON);
+        if (tag != null) {
+            request = request.queryParam("tag", tag);
+        }
+        return request.when().get("/api/progress");
+    }
+
     /**
      * FR-9: a foreign id must be indistinguishable from an unknown one. Both give 404 with the same content type and
-     * the same problem body; only the id at the end of {@code instance} (the request path) may differ.
+     * the same problem body; only the id in {@code instance} (the request path) may differ.
      */
     static void assertSameAsUnknownId(Response foreign, Response unknown) {
         assertEquals(404, foreign.statusCode(), () -> "foreign id: " + foreign.asString());
@@ -81,7 +99,7 @@ final class NoteApi {
 
     private static Map<String, Object> problemWithoutId(Response response) {
         Map<String, Object> body = new HashMap<>(response.jsonPath().getMap("$"));
-        body.computeIfPresent("instance", (key, value) -> value.toString().replaceAll("/\\d+$", "/{id}"));
+        body.computeIfPresent("instance", (key, value) -> value.toString().replaceAll("/\\d+(?=/|$)", "/{id}"));
         return body;
     }
 }

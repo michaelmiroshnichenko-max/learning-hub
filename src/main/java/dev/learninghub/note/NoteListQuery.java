@@ -2,6 +2,7 @@ package dev.learninghub.note;
 
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.QueryParam;
 import java.util.List;
@@ -34,4 +35,13 @@ public class NoteListQuery {
     @QueryParam("tag")
     @Parameter(description = "Tag name; repeat to require all given tags. Case is ignored; an unknown tag gives an empty page")
     public List<String> tag;
+
+    @QueryParam("status")
+    @Pattern(regexp = LearningStatus.PATTERN, message = LearningStatus.ALLOWED_MESSAGE)
+    @Parameter(description = "Learning status NEW, LEARNING or LEARNED; only notes in that status (FR-11)")
+    public String status;
+
+    LearningStatus learningStatus() {
+        return LearningStatus.parse(status).orElse(null);
+    }
 }
