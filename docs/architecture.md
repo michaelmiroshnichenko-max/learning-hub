@@ -1,6 +1,6 @@
 # Learning Hub — Architecture
 
-Status: Draft v0.3 · Date: 2026-12-03 · Sources: docs/requirements.md, docs/adr/0001-0006, 0008
+Status: Draft v0.4 · Date: 2026-12-08 · Sources: docs/requirements.md, docs/adr/0001-0008
 Scope: phase 2 (FR-1 to FR-10). Every element below cites the FR or NFR it exists for.
 
 > Identity uses OIDC with Keycloak (ADR 0008, accepted; supersedes ADR 0004). The app verifies Keycloak
@@ -36,8 +36,53 @@ flowchart LR
 | PostgreSQL | Only data store. Every user-data row has an owner. | FR-3..FR-9, NFR-3 |
 | Backups | Automatic daily dump, 7-day retention, restore tested before week 7. | NFR-6 |
 
-Hosting and backup providers are not decided yet (future ADR). They must be free tier (NFR-1),
-HTTPS only (NFR-7), and answer the first request after idle within 30 s (NFR-5).
+### 1.1 Deployment (ADR 0007)
+
+Hosting is decided in ADR 0007: one Oracle Cloud Always Free Ampere A1 VM (arm64, 2 OCPU / 12 GB) runs
+all containers with Docker Compose. GitHub Actions builds the image, GHCR stores it, and a deploy job
+over SSH runs it (S9). Backups leave the VM every day (S7).
+
+```mermaid
+flowchart LR
+    client(["Browser, MCP client"])
+    subgraph github["GitHub"]
+        gha["GitHub Actions<br/>verify, image build, deploy job"]
+        ghcr[("GHCR<br/>app image linux/arm64 + linux/amd64,<br/>tagged by git SHA")]
+    end
+    subgraph vm["Oracle Always Free A1 VM (arm64) · Docker Compose"]
+        caddy["caddy<br/>only public ports 80, 443<br/>TLS, HTTP to HTTPS redirect"]
+        app["app<br/>Quarkus JVM, memory limit"]
+        kc["keycloak<br/>pinned version, ≥ 750 MB"]
+        pg[("postgres<br/>pgvector/pgvector:pg17<br/>DBs learninghub, keycloak")]
+        dump["nightly pg_dump -Fc<br/>both DBs, kept 7 days"]
+    end
+    backup[("Off-VM backup target<br/>free, chosen in S7")]
+    client -- "HTTPS app host" --> caddy
+    client -- "HTTPS auth host" --> caddy
+    caddy -- "app host" --> app
+    caddy -- "auth host: /realms/, /resources/, /.well-known/ only" --> kc
+    app -- "JDBC" --> pg
+    kc -- "JDBC" --> pg
+    app -. "OIDC metadata, signing keys" .-> kc
+    pg --> dump
+    dump -- "daily copy" --> backup
+    gha -- "push image (GITHUB_TOKEN)" --> ghcr
+    gha -- "SSH: docker compose pull, up -d" --> vm
+    ghcr -- "pull pinned tag" --> app
+```
+
+| Element | Purpose | Requirements |
+|---------|---------|--------------|
+| A1 VM | Always on, so there is no cold start. One host is a single point of failure, accepted because there is no SLA. Idle reclamation and account inactivity are accepted risks (ADR 0007). | NFR-1, NFR-5 |
+| caddy | Terminates TLS with automatic certificates and redirects HTTP. Keycloak `/admin/`, `/realms/master/` and management port 9000 are not proxied. | NFR-7 |
+| app | Image pinned by git SHA. Rollback means setting the previous tag. Gets forwarded headers from Caddy. | NFR-5, NFR-11 |
+| keycloak | Self-hosted OIDC provider (ADR 0008). The production realm is created without dev/test users. | FR-1, FR-2, NFR-12 |
+| postgres | One server with two databases and roles, and no public port. The pgvector image is already in place for L-2. | FR-3..FR-11, L-2 |
+| Backups | Nightly dumps of `learninghub` and `keycloak`, 7 days on the VM, copied off the VM daily. A failed job is visible in GitHub Actions. One restore is tested in S7. | NFR-6 |
+| GitHub Actions, GHCR | CI, multi-arch image build and SSH deploy. Free for public repos; GHCR storage "currently free". | NFR-1, NFR-11 |
+
+Secrets live only in `.env` on the VM (mode 600, or Compose `secrets:` files) and in GitHub Actions
+secrets (SSH deploy key, VM host key). Never in images, the repository or logs (NFR-8).
 
 ## 2. Modules
 
@@ -423,10 +468,15 @@ New modules follow the same rules: package by feature, `api`-only dependencies, 
 on every query, new FRs and ADRs before code.
 
 ## 7. Open items affecting this design
-- Hosting and backup provider (NFR-1, NFR-5, NFR-6, NFR-7): ADR 0007, decided in roadmap stage S7 (week 6).
+- Hosting is decided in ADR 0007 (section 1.1). Still open:
+  - the free off-VM backup target and arm64 images for Keycloak and Caddy (S7);
+  - a $0 DNS name for the app and auth hosts (S9);
+  - checking memory use against Oracle's idle-reclamation rule after deployment.
+
+  Re-check prices and Always Free terms on 2027-06-08.
 - Open questions that change sections 3-5 must be answered before the stage that needs them;
   docs/roadmap.md lists them per stage.
 - ADR 0008 (OIDC with Keycloak) is accepted and supersedes ADR 0004. The session model in sections 3.2
-  and 4 still follows ADR 0004 and is rewritten in S5 and S6. Keycloak hosting must still meet NFR-1 and
-  NFR-5 (ADR 0007); otherwise ADR 0008 is revisited.
+  and 4 still follows ADR 0004 and is   rewritten in S5 and S6. ADR 0007 self-hosts Keycloak on the same
+    VM within NFR-1 and NFR-5, so ADR 0008 stands.
 - OQ-22 (small totals in `/api/admin/stats`) is open. OQ-23 is answered as FR-11 (learning status per note, stage S3d).

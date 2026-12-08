@@ -1,6 +1,6 @@
 # Learning Hub — Requirements
 
-Status: Draft v0.2 · Sources: docs/vision.md, stakeholder interview (2026-11-11), "Users and roles" kick-off (2026-12-02)
+Status: Draft v0.3 · Sources: docs/vision.md, stakeholder interview (2026-11-11), "Users and roles" kick-off (2026-12-02), NFR check against ADR 0007 (2026-12-08)
 Scope of FRs: phase 2 (weeks 5-7). Technology choices are architecture and are not covered here.
 
 ## 1. Goals / Non-goals
@@ -181,6 +181,8 @@ As a Learner, I want to mark how well I know each note so that I see what still 
 ## 4. Non-functional requirements
 
 - NFR-1 Cost: Hosting, data storage, CI and backups shall run on free tiers; recurring cost shall be $0/month.
+  This includes the identity provider and the DNS names used for HTTPS. A card verification at signup
+  is allowed; a plan that can charge above the free allowance is not.
 - NFR-2 Development cost: AI credits used for development shall be recorded per week; the total
   shall be known at the end of week 7.
 - NFR-3 Capacity: The system shall support up to 10 users, 5,000 notes per user and 1 GB of total
@@ -188,15 +190,20 @@ As a Learner, I want to mark how well I know each note so that I see what still 
 - NFR-4 Performance: At NFR-3 capacity, excluding cold starts, search shall respond within 1 s
   and other user actions within 2 s, at the 95th percentile (test profile: OQ-20).
 - NFR-5 Availability: Best effort, no SLA. After an idle period, the first request shall receive
-  a complete, correct response within 30 s.
+  a complete, correct response within 30 s. This includes sign-in, so it also applies to the identity
+  provider.
 - NFR-6 Backup: Data shall be backed up automatically every day and each backup kept for 7 days.
   A restore shall be tested successfully at least once before week 7.
-- NFR-7 Transport: The public URL shall serve content only over HTTPS.
+- NFR-7 Transport: Every public URL, the app's and the identity provider's, shall serve content only over
+  HTTPS. Plain HTTP shall only redirect to HTTPS or be refused.
 - NFR-8 Credentials: Passwords shall never be stored or logged in plain text.
 - NFR-9 Logging: Logs shall not contain note content.
 - NFR-10 Data policy: Only fake data or the user's own public data shall be stored; no work data.
 - NFR-11 Delivery: By the end of week 7 the system shall be deployed at a public URL, CI shall be
   green, and >90% of the code shall be written by the agent (how this is measured: OQ-8).
+- NFR-12 Production data: Production shall contain no users from the dev/test realm and no dev or test
+  seed data. Production accounts are created by an Admin (FR-2), except the first Admin, who is created
+  at deployment (section 2).
 
 ## 5. Later (phases 3-6)
 - L-1 MCP access: the user's Copilot sessions can read and add notes (week 9). Also the path for
