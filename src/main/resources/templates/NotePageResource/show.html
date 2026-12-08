@@ -1,0 +1,24 @@
+{#include layout}
+{#title}{note.title}{/title}
+<p><a href="{filter.listUrl}">← Back to list</a></p>
+<div class="note-head">
+    <div>
+        <h1 class="note-title">{note.title}</h1>
+        <p class="meta">{#if note.courseWeek}Week {note.courseWeek} · {/if}created {note.createdAt.formatted} · updated {note.updatedAt.formatted}</p>
+        <p class="tags">{#for t in note.tags}<span class="tag">{t}</span>{/for}</p>
+    </div>
+    <a class="button" href="/notes/{note.id}/edit">Edit</a>
+</div>
+{#fragment id=status}
+<section id="status" class="card status-block">
+    <span>Status</span> <span class="badge {note.status}">{note.status}</span>
+    <form action="/notes/{note.id}/status" method="post"
+          hx-post="/notes/{note.id}/status" hx-target="#status" hx-swap="outerHTML">
+        {#for s in note.status.others}
+        <button type="submit" name="status" value="{s}">Mark {s}</button>
+        {/for}
+    </form>
+</section>
+{/fragment}
+<article class="note-body">{note.bodyHtml.raw}</article>
+{/include}

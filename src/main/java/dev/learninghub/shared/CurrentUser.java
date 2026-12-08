@@ -43,8 +43,8 @@ public class CurrentUser {
         return subject;
     }
 
-    /** The login from the token, or null. Not for feature modules. */
-    String username() {
+    /** The login from the token, or null; feature pages show it in the header (S4H). */
+    public String username() {
         String username = jwt.getClaim(Claims.preferred_username.name());
         // Tokens with only the microprofile-jwt scope (e.g. Keycloak Dev Services) carry the login in upn.
         return username != null ? username : jwt.getClaim(Claims.upn.name());

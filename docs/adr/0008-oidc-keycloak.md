@@ -23,7 +23,8 @@ Use OIDC with Keycloak. The application is a resource server: Keycloak signs the
 verifies them. As implemented in S3a:
 
 - Extension `quarkus-oidc` with `quarkus.oidc.application-type=service` (bearer tokens) and client
-  `learning-hub-api`. The browser code flow with a session cookie follows in S5.
+  `learning-hub-api`. The browser code flow with a session cookie follows in S5 (moved to S4H, see the
+  amendment below).
 - `quarkus.oidc.auth-server-url` is not set in config. In dev and test, Keycloak Dev Services start with the
   project realm `learning-hub` from `src/dev/keycloak/learning-hub-realm.json`, a file-system path outside
   the jar. Outside dev/test the URL and client secret come only from the environment
@@ -42,6 +43,26 @@ verifies them. As implemented in S3a:
   in tests.
 - Lockout, inactivity timeout, password policy and hashing, sign-out and session revocation are Keycloak
   realm settings (S5). Account create, disable and password reset are done in Keycloak (S6).
+
+### Amendment 2026-12-08 (S4H): browser sign-in
+
+- The default tenant is `hybrid` with client `learning-hub-web` (confidential, standard flow only, exact
+  redirect URIs `http://localhost:8080/auth/callback` and `…:8081/auth/callback`). Pages without a session
+  redirect to Keycloak; `authentication.redirect-path=/auth/callback`, `restore-path-after-redirect=true`,
+  `token-state-manager.split-tokens=true`; `%prod` forces a `Secure` cookie. A request with
+  `Authorization: Bearer` on a page is a bearer request.
+- `roles.source=accesstoken`: the realm puts roles only into the access token. `CurrentUser` is unchanged
+  (the injected `JsonWebToken` is the access token in the code flow).
+- The JSON API keeps bearer only: a second tenant `api` (`application-type=service`, client
+  `learning-hub-api`, `tenant-paths=/api/*`). It never redirects and ignores the session cookie.
+  `permission.auth-mechanism=bearer` alone is not enough, because in hybrid mode the one OIDC mechanism
+  picks the code flow when there is no bearer header (tested in `ApiBearerOnlyTest`).
+- `learning-hub-api` keeps direct grant (tests, scripts) and loses the standard flow; `learning-hub-web`
+  has no direct grant. In prod `QUARKUS_OIDC_CREDENTIALS_SECRET` is the `learning-hub-web` secret, which also
+  encrypts the session cookie.
+- Page paths (`/`, `/notes`, `/notes/*`) are `authenticated` at the HTTP layer, so the redirect happens
+  before JAX-RS. A signed-in user without an account gets an HTML 401 page, not a redirect loop.
+- Still S5: logout, CSRF token, expired-session handling for htmx requests and realm hardening.
 
 ## Subject mapping
 

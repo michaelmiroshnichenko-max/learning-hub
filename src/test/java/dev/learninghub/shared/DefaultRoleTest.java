@@ -4,6 +4,7 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
 
+import dev.learninghub.TestUser;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.keycloak.client.KeycloakTestClient;
 import io.restassured.http.ContentType;
@@ -25,7 +26,8 @@ class DefaultRoleTest {
         String username = "newcomer-" + UUID.randomUUID().toString().substring(0, 8);
         String location = createUser(username);
         try {
-            given().auth().oauth2(KEYCLOAK.getAccessToken(username))
+            given().auth().oauth2(KEYCLOAK.getAccessToken(username, username, TestUser.API_CLIENT,
+                            TestUser.API_CLIENT_SECRET))
                     .when().get("/api/me")
                     .then().statusCode(200)
                     .body("username", equalTo(username))

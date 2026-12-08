@@ -84,14 +84,21 @@ public class Note extends PanacheEntity {
 
     /** Own notes per learning status, optionally only those with the given (normalised) tag name (FR-11, FR-9). */
     public static Map<LearningStatus, Long> countByStatus(UUID ownerId, String tagName) {
-        String where = tagName == null ? ""
-                : " and exists (select 1 from n.tags t where t.ownerId = :owner and t.name = :tag)";
+        return countByStatus(ownerId, tagName == null ? List.of() : List.of(tagName));
+    }
+
+    /** Own notes per learning status that have all the given (normalised, distinct) tag names (FR-7, FR-11). */
+    public static Map<LearningStatus, Long> countByStatus(UUID ownerId, List<String> tagNames) {
+        String where = tagNames.isEmpty() ? ""
+                : " and n.id in (select m.id from Note m join m.tags t"
+                        + " where m.ownerId = :owner and t.ownerId = :owner and t.name in :tags"
+                        + " group by m.id having count(t) = :tagCount)";
         var query = getEntityManager().createQuery(
                         "select n.status, count(n) from Note n where n.ownerId = :owner" + where + " group by n.status",
                         Object[].class)
                 .setParameter("owner", ownerId);
-        if (tagName != null) {
-            query.setParameter("tag", tagName);
+        if (!tagNames.isEmpty()) {
+            query.setParameter("tags", tagNames).setParameter("tagCount", (long) tagNames.size());
         }
         Map<LearningStatus, Long> counts = new EnumMap<>(LearningStatus.class);
         for (LearningStatus status : LearningStatus.values()) {

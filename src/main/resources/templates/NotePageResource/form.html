@@ -1,0 +1,34 @@
+{#include layout}
+{#title}{#if form.isNew}New note{#else}Edit note{/if}{/title}
+<h1>{#if form.isNew}New note{#else}Edit note{/if}</h1>
+<p class="notice">Store only fake data or your own public data. No work data.</p>
+<form id="note-form" class="card note-form" action="{form.action}" method="post"
+      hx-post="{form.action}" hx-target="this" hx-swap="innerHTML">
+{#fragment id=fields}
+    <div class="field{#if form.error('title')} invalid{/if}">
+        <label for="title">Title</label>
+        <input id="title" type="text" name="title" value="{form.title}" maxlength="200" required{#if form.error('title')} aria-invalid="true" aria-describedby="title-error"{/if}{#if form.focus('title')} autofocus{/if}>
+        {#if form.error('title')}<p class="error" id="title-error">{form.error('title')}</p>{/if}
+    </div>
+    <div class="field{#if form.error('courseWeek')} invalid{/if}">
+        <label for="courseWeek">Course week <small>(1–26, optional)</small></label>
+        <input id="courseWeek" type="text" inputmode="numeric" name="courseWeek" value="{form.courseWeek}"{#if form.error('courseWeek')} aria-invalid="true" aria-describedby="courseWeek-error"{/if}{#if form.focus('courseWeek')} autofocus{/if}>
+        {#if form.error('courseWeek')}<p class="error" id="courseWeek-error">{form.error('courseWeek')}</p>{/if}
+    </div>
+    <div class="field{#if form.error('tags')} invalid{/if}">
+        <label for="tags">Tags <small>(comma separated, at most 10)</small></label>
+        <input id="tags" type="text" name="tags" value="{form.tags}"{#if form.error('tags')} aria-invalid="true" aria-describedby="tags-error"{/if}{#if form.focus('tags')} autofocus{/if}>
+        {#if form.error('tags')}<p class="error" id="tags-error">{form.error('tags')}</p>{/if}
+    </div>
+    <div class="field{#if form.error('body')} invalid{/if}">
+        <label for="body">Body <small>(Markdown)</small></label>
+        <textarea id="body" name="body" rows="14" required{#if form.error('body')} aria-invalid="true" aria-describedby="body-error"{/if}{#if form.focus('body')} autofocus{/if}>{form.body}</textarea>
+        {#if form.error('body')}<p class="error" id="body-error">{form.error('body')}</p>{/if}
+    </div>
+    <div class="actions">
+        <button type="submit" class="primary">Save</button>
+        <a class="button" href="{form.cancelUrl}">Cancel</a>
+    </div>
+{/fragment}
+</form>
+{/include}

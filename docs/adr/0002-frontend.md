@@ -39,3 +39,12 @@ with raw HTML turned off, and the result is sanitized.
   component tests. Add a few browser tests for key flows.
 - Later API clients (MCP server, personal agent) will need separate JSON endpoints. These can be
   added next to the HTML endpoints when needed.
+- S4H (2026-12-08): pages sign in with the OIDC code flow in a `hybrid` tenant; `/api` stays bearer-only
+  in its own tenant (ADR 0008 amendment). The session cookie uses the default `SameSite=Lax`, which blocks
+  cross-site form posts from other sites in modern browsers but is not a CSRF defence on its own; a CSRF token
+  comes next, before S9. When the session expires, an htmx request gets the Keycloak redirect instead of a
+  fragment; the fix (`java-script-auto-redirect=false`, a `JavaScriptRequestChecker` for `HX-Request`
+  returning 499, and a full reload) is the next step.
+- htmx 2 does not swap 4xx responses by default; the layout's `htmx-config` meta tag sets
+  `responseHandling` so a 422 swaps the re-rendered form. htmx is served from the
+  `org.mvnpm:htmx.org` jar at `/_static/htmx.org/<version>/`.
