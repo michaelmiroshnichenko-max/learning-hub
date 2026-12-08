@@ -10,15 +10,19 @@
 
 ## Stack
 - Java 25, Maven (wrapper), Quarkus 3.40.1.2 (platform BOM; do not upgrade to 4.x without an ADR)
-- Extensions: `rest-jackson`, `smallrye-health`, `smallrye-openapi`
+- Extensions: `rest-jackson`, `rest-qute`, `smallrye-health`, `smallrye-openapi`
 - Tests: JUnit 5, `@QuarkusTest`, RestAssured, `quarkus-test-keycloak-server`: sign in with real Dev Services
   tokens via `TestUser.ALICE.signIn()` (`src/test/java/dev/learninghub/TestUser.java`). Never disable security in tests
-  (`quarkus.oidc.enabled=false`, `@TestSecurity(authorizationEnabled = false)`)
-- From S3a: `quarkus-oidc` (service, bearer tokens). `quarkus.oidc.auth-server-url` is not set in config: Keycloak
+  (`quarkus.oidc.enabled=false`, `@TestSecurity(authorizationEnabled = false)`). Browser sign-in tests use HtmlUnit
+  via `TestBrowser` (code flow against Dev Services Keycloak)
+- From S3a: `quarkus-oidc`. `quarkus.oidc.auth-server-url` is not set in config: Keycloak
   Dev Services run in dev/test (Docker required); outside dev/test it comes from env. Every JAX-RS endpoint needs
   `@RolesAllowed`, `@Authenticated` or `@PermitAll` (`deny-unannotated-endpoints=true`)
-- Dev/test realm `learning-hub`: `src/dev/keycloak/learning-hub-realm.json` (outside the jar; client
-  `learning-hub-api`, dev-only secret `secret`). Users alice (user, admin), bob, carol, dave (user) with fixed ids;
+- From S4H (ADR 0008 amendment): default tenant `hybrid` (pages: code flow, client `learning-hub-web`, callback
+  `/auth/callback`); tenant `api` (`service`, `tenant-paths=/api/*`, client `learning-hub-api`) keeps `/api`
+  bearer-only. Test tokens come from `learning-hub-api` (direct grant); `learning-hub-web` has no direct grant
+- Dev/test realm `learning-hub`: `src/dev/keycloak/learning-hub-realm.json` (outside the jar; clients
+  `learning-hub-api` and `learning-hub-web`, dev-only secret `secret`). Users alice (user, admin), bob, carol, dave (user) with fixed ids;
   password = username. Prod: `QUARKUS_OIDC_AUTH_SERVER_URL`, `QUARKUS_OIDC_CREDENTIALS_SECRET` env only
 - From S3b (ADR 0008): `shared/CurrentUser` (`@RequestScoped`) is the only source of the owner: token `sub` ->
   `account.subject` -> `account.id`. Missing or unknown subject -> 401, never auto-created; no dev fallback.
@@ -27,9 +31,12 @@
   Tests: `TestUser` (alice, bob, carol with accounts from `db/seed`; dave has none)
 - From S1 (ADR 0003, 0005): PostgreSQL, Flyway, Hibernate ORM with Panache, Hibernate Validator
 - From S1: commonmark-java + OWASP java-html-sanitizer render note bodies to safe `bodyHtml` (FR-5)
-- Surefire/failsafe run with `-Duser.timezone=UTC` (PostgreSQL rejects some legacy JVM zone ids)
+- From S4H (ADR 0002): Qute pages (`@CheckedTemplate`, fragments `method$id` for htmx) + htmx 2.0.11 from
+  `org.mvnpm:htmx.org` (`/_static/htmx.org/2.0.11/dist/htmx.min.js`). Use htmx 2 syntax only, never htmx 4.
+  Qute escapes by default; `.raw` is allowed only on the sanitized `bodyHtml`, nowhere else
+- Surefire/failsafe and `quarkus:dev` run with `-Duser.timezone=UTC` (PostgreSQL rejects some legacy JVM zone ids)
 - OpenAPI is written to `docs/openapi/` on every build; commit it with API changes
-- Planned in later stages (do not add early): Qute + HTMX (S4H), SmallRye JWT (S5), Docker, CI
+- Planned in later stages (do not add early): SmallRye JWT (S5), Docker, CI
 - Use Quarkus APIs (Jakarta REST, CDI, MicroProfile Config). No Spring-style code or annotations.
 
 ## Project structure

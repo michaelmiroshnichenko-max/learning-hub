@@ -228,6 +228,13 @@ With OIDC and Keycloak (ADR 0008, roadmap S3a and S5), `/login`, the sign-in for
 | GET | `/q/health/ready` | anonymous | Readiness for deploy and warm-up checks | NFR-5, NFR-11 |
 
 Rules:
+- As built in S4H (note pages, `note/NotePageResource`, `@RolesAllowed("user")`): browser sign-in is the OIDC
+  code flow (ADR 0008 amendment), so `/login` and `/logout` are Keycloak pages. Forms post with plain HTML
+  methods: `POST /notes/{id}` saves an edit and `POST /notes/{id}/status` changes the learning status (FR-11);
+  without htmx they answer 303 (POST-redirect-GET), with htmx 204 + `HX-Redirect` or the status fragment.
+  Invalid input re-renders the form with 422 (whole page, or only the fields for htmx). An htmx request
+  (`HX-Request`, but not `HX-History-Restore-Request`) gets a fragment, and such responses set
+  `Vary: HX-Request`. `q`, `week`, links and delete follow with S4 and S4a.
 - A note or tag id that is unknown or owned by another user returns the same 404, in JSON and HTML (FR-9).
 - `PUT` and `DELETE` are sent by HTMX (`hx-put`, `hx-delete`) (FR-5, FR-8).
 - Authentication (ADR 0004, superseded by ADR 0008; kept until S5 rewrites it): Quarkus security with SmallRye JWT;

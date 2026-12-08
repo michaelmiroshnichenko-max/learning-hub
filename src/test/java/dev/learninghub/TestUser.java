@@ -31,6 +31,10 @@ public enum TestUser {
     DAVE("dave", "da7e0000-0000-4000-8000-000000000004", null),
     ERIN("erin", "e1250000-0000-4000-8000-000000000005", "7e570000-0000-4000-8000-0000000e1250");
 
+    /** The bearer / direct-grant client; the browser client learning-hub-web has no direct grant (S4H). */
+    public static final String API_CLIENT = "learning-hub-api";
+    public static final String API_CLIENT_SECRET = "secret";
+
     private static final KeycloakTestClient KEYCLOAK = new KeycloakTestClient();
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Set<TestUser> WITH_ACCOUNT = ConcurrentHashMap.newKeySet();
@@ -56,7 +60,7 @@ public enum TestUser {
 
     /** A fresh access token; tokens are short-lived, so they are not cached. */
     public String token() {
-        return KEYCLOAK.getAccessToken(username);
+        return KEYCLOAK.getAccessToken(username, username, API_CLIENT, API_CLIENT_SECRET);
     }
 
     /** The {@code account.id} (owner id) of this user, with its account row created if missing. */

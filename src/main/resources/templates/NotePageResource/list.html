@@ -1,0 +1,87 @@
+{#include layout}
+{#title}Notes{/title}
+<div class="list-head">
+    <section id="summary" class="card summary">
+    {#fragment id=summary}
+        <h2>My learning <small>(counts follow the tag filter)</small></h2>
+        <p class="counts">
+            <span class="badge NEW">NEW</span> <span class="count" id="count-NEW">{view.summary.newCount}</span>
+            <span class="badge LEARNING">LEARNING</span> <span class="count" id="count-LEARNING">{view.summary.learningCount}</span>
+            <span class="badge LEARNED">LEARNED</span> <span class="count" id="count-LEARNED">{view.summary.learnedCount}</span>
+            <span class="total">{view.summary.total} notes · {view.summary.learnedPercent} % learned</span>
+            <progress max="100" value="{view.summary.learnedPercent}">{view.summary.learnedPercent} %</progress>
+        </p>
+    {/fragment}
+    </section>
+    <a class="button primary" href="/notes/new">+ New note</a>
+</div>
+
+<form id="filters" class="filters" action="/notes" method="get"
+      hx-get="/notes" hx-target="#results" hx-push-url="true" hx-trigger="change, submit">
+    <label>Status
+        <select name="status">
+            <option value="">all</option>
+            {#for s in view.statuses}
+            <option value="{s}"{#if view.filter.statusIs(s)} selected{/if}>{s}</option>
+            {/for}
+        </select>
+    </label>
+    <button type="submit">Filter</button>
+    {#if view.tags}
+    <fieldset class="tags">
+        <legend>Tags (all must match)</legend>
+        {#for t in view.tags}
+        <label class="chip{#if view.filter.has(t)} on{/if}"><input type="checkbox" name="tag" value="{t}"{#if view.filter.has(t)} checked{/if}> {t}</label>
+        {/for}
+    </fieldset>
+    {/if}
+</form>
+
+<div id="results">
+{#fragment id=results}
+    {#if view.noNotesAtAll}
+    <div class="empty">
+        <p>No notes yet</p>
+        <a class="button primary" href="/notes/new">+ New note</a>
+    </div>
+    {#else if view.noMatch}
+    <div class="empty">
+        <p>No notes found</p>
+        <a class="button" href="/notes">Clear filters</a>
+    </div>
+    {#else}
+    <table class="notes">
+        <thead>
+        <tr><th>Title</th><th>Tags</th><th>Status</th><th>Week</th><th>Updated ▼</th></tr>
+        </thead>
+        <tbody>
+        {#for n in view.page.items}
+        <tr class="note-row">
+            <td><a href="/notes/{n.id}{view.filter.query}">{n.title}</a></td>
+            <td>{#for t in n.tags}<span class="tag">{t}</span>{/for}</td>
+            <td><span class="badge {n.status}">{n.status}</span></td>
+            <td class="week">{n.courseWeek ?: ''}</td>
+            <td class="time">{n.updatedAt.formatted}</td>
+        </tr>
+        {/for}
+        </tbody>
+    </table>
+    {#if view.pager.total > 1}
+    <nav class="pager" aria-label="Pages">
+        {#if view.pager.hasPrevious}<a class="button" href="{view.filter.pageUrl(view.pager.previous)}" hx-get="{view.filter.pageUrl(view.pager.previous)}" hx-target="#results" hx-push-url="true">« Prev</a>{/if}
+        {#for item in view.pager.items}
+        {#if item.number == null}<span class="gap">…</span>
+        {#else if item.current}<span class="button current" aria-current="page">{item.number}</span>
+        {#else}<a class="button" href="{view.filter.pageUrl(item.number)}" hx-get="{view.filter.pageUrl(item.number)}" hx-target="#results" hx-push-url="true">{item.number}</a>{/if}
+        {/for}
+        {#if view.pager.hasNext}<a class="button" href="{view.filter.pageUrl(view.pager.next)}" hx-get="{view.filter.pageUrl(view.pager.next)}" hx-target="#results" hx-push-url="true">Next »</a>{/if}
+    </nav>
+    {/if}
+    <p class="pager-info">Page {view.pager.current} of {view.pager.total} · {view.page.totalItems} notes</p>
+    {/if}
+    {#if oob}
+    <section id="summary" hx-swap-oob="true" class="card summary">{#include $summary /}</section>
+    {/if}
+{/fragment}
+</div>
+{/include}

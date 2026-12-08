@@ -66,13 +66,19 @@ public class NoteService {
         return LearningProgress.of(tag, Note.countByStatus(ownerId, tag));
     }
 
+    /** FR-7, FR-11: summary of own notes that have all the given tags; {@code tag} in the result stays null. */
+    @Transactional
+    public LearningProgress progress(UUID ownerId, List<String> tagNames) {
+        return LearningProgress.of(null, Note.countByStatus(ownerId, distinctTagNames(tagNames)));
+    }
+
     /**
      * One page in three statements whatever the size (no N+1, no in-memory paging): the projected page query
      * with LIMIT/OFFSET, its count, and the tags of the page's notes.
      */
     @Transactional
     public NotePage list(UUID ownerId, int page, int size, List<String> tagNames, LearningStatus status) {
-        List<String> tags = TagNames.normalise(tagNames).stream().filter(name -> !name.isEmpty()).toList();
+        List<String> tags = distinctTagNames(tagNames);
         PanacheQuery<Note.Row> query = Note.findRows(ownerId, tags, status).page(Page.of(page, size));
         List<Note.Row> rows = query.list();
         long totalItems = query.count();
@@ -87,6 +93,10 @@ public class NoteService {
                         row.updatedAt()))
                 .toList();
         return new NotePage(items, page, size, totalItems, (totalItems + size - 1) / size);
+    }
+
+    private static List<String> distinctTagNames(List<String> tagNames) {
+        return TagNames.normalise(tagNames).stream().filter(name -> !name.isEmpty()).toList();
     }
 
     private void apply(Note note, NoteRequest request) {
