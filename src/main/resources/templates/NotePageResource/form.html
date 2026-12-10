@@ -5,6 +5,7 @@
 <form id="note-form" class="card note-form" action="{form.action}" method="post"
       hx-post="{form.action}" hx-target="this" hx-swap="innerHTML">
 {#fragment id=fields}
+    <input type="hidden" name="{inject:csrf.parameterName}" value="{inject:csrf.token}">
     <div class="field{#if form.error('title')} invalid{/if}">
         <label for="title">Title</label>
         <input id="title" type="text" name="title" value="{form.title}" maxlength="200" required{#if form.error('title')} aria-invalid="true" aria-describedby="title-error"{/if}{#if form.focus('title')} autofocus{/if}>

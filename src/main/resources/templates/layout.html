@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="/static/app.css">
     <script src="/_static/htmx.org/2.0.11/dist/htmx.min.js" defer></script>
 </head>
-<body>
+<body hx-headers='{|{"|}{inject:csrf.headerName}{|":"|}{inject:csrf.token}{|"}|}'>
 <header class="top">
     <a class="brand" href="/notes">Learning Hub</a>
     <nav><a href="/notes">Notes</a></nav>
