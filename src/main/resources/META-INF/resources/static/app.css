@@ -18,6 +18,7 @@ header.top { display: flex; align-items: center; gap: 2rem; padding: .75rem 1.5r
 header.top .brand { font-size: 1.5rem; font-weight: bold; color: var(--ink); text-decoration: none; }
 header.top nav a { color: var(--muted); text-decoration: none; }
 header.top .user { margin-left: auto; }
+header.top form.logout { margin: 0; }
 
 .card { border: 2px solid var(--ink); padding: .5rem 1rem; }
 .button, button { display: inline-block; padding: .3rem .8rem; border: 2px solid var(--ink); background: #fff; color: var(--ink); text-decoration: none; font: inherit; cursor: pointer; }

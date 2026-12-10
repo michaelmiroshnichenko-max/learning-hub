@@ -13,7 +13,8 @@
 <header class="top">
     <a class="brand" href="/notes">Learning Hub</a>
     <nav><a href="/notes">Notes</a></nav>
-    {#if username}<span class="user">{username} (Learner)</span>{/if}
+    {#if username}<span class="user">{username} (Learner)</span>
+    <form class="logout" action="/logout" method="post"><button type="submit">Logout</button></form>{/if}
 </header>
 <main>
 {#insert /}
