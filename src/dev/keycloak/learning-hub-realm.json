@@ -395,6 +395,7 @@
       "protocol": "openid-connect",
       "attributes": {
         "realm_client": "false",
+        "post.logout.redirect.uris": "http://localhost:8080/##http://localhost:8081/",
         "oidc.ciba.grant.enabled": "false",
         "backchannel.logout.session.required": "true",
         "standard.token.exchange.enabled": "false",

@@ -28,7 +28,11 @@ public final class TestBrowser {
 
     /** Opens {@code url}, which must lead to the Keycloak login form, and submits it. */
     public static Page signIn(WebClient client, URL url, String username, String password) throws IOException {
-        HtmlPage login = client.getPage(url);
+        return submitLogin(client.getPage(url), username, password);
+    }
+
+    /** Fills in and submits the Keycloak login form shown on {@code login}. */
+    public static Page submitLogin(HtmlPage login, String username, String password) throws IOException {
         HtmlForm form = login.getHtmlElementById("kc-form-login");
         form.getInputByName("username").setValue(username);
         form.getInputByName("password").setValue(password);

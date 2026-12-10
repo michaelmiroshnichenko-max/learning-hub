@@ -15,6 +15,7 @@ import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.learninghub.PageCsrf;
 import dev.learninghub.TestDb;
 import dev.learninghub.TestUser;
 import io.quarkus.arc.Arc;
@@ -286,9 +287,11 @@ class NotePageResourceTest {
         BOB.signIn();
         long bobs = createId(noteWithTags("Bob's private note", uniqueTag("bob")));
         ALICE.signIn();
+        // Same CSRF cookie for both requests, so both pages carry the same token.
+        String csrfCookie = PageCsrf.of("/notes/new").cookie();
 
-        Response foreign = html().when().get("/notes/" + bobs);
-        Response unknown = html().when().get("/notes/" + Long.MAX_VALUE);
+        Response foreign = html().cookie(PageCsrf.COOKIE, csrfCookie).when().get("/notes/" + bobs);
+        Response unknown = html().cookie(PageCsrf.COOKIE, csrfCookie).when().get("/notes/" + Long.MAX_VALUE);
 
         foreign.then().statusCode(404).contentType(ContentType.HTML)
                 .body(containsString("Note not found"))
@@ -317,7 +320,7 @@ class NotePageResourceTest {
     void fr11_htmxStatusChangeReturnsTheStatusFragment() {
         long id = createId(noteWithTags("Status htmx", uniqueTag("st")));
 
-        html().header("HX-Request", "true").contentType(ContentType.URLENC).formParam("status", "LEARNED")
+        withCsrf().header("HX-Request", "true").contentType(ContentType.URLENC).formParam("status", "LEARNED")
                 .when().post("/notes/" + id + "/status")
                 .then().statusCode(200)
                 .contentType(ContentType.HTML)
@@ -336,7 +339,7 @@ class NotePageResourceTest {
     void fr11_plainFormStatusChangeRedirectsToTheNote() {
         long id = createId(noteWithTags("Status form", uniqueTag("st")));
 
-        html().redirects().follow(false).contentType(ContentType.URLENC).formParam("status", "LEARNING")
+        withCsrf().redirects().follow(false).contentType(ContentType.URLENC).formParam("status", "LEARNING")
                 .when().post("/notes/" + id + "/status")
                 .then().statusCode(303)
                 .header("Location", endsWith("/notes/" + id));
@@ -350,7 +353,7 @@ class NotePageResourceTest {
         long alices = createId(noteWithTags("Alice status", uniqueTag("st")));
         BOB.signIn();
 
-        html().contentType(ContentType.URLENC).formParam("status", "LEARNED")
+        withCsrf().contentType(ContentType.URLENC).formParam("status", "LEARNED")
                 .when().post("/notes/" + alices + "/status")
                 .then().statusCode(404)
                 .body(containsString("Note not found"));
@@ -537,7 +540,7 @@ class NotePageResourceTest {
     // ---- helpers ----
 
     private static RequestSpecification form(String title, String courseWeek, String tags, String body) {
-        return html().redirects().follow(false).contentType(ContentType.URLENC)
+        return withCsrf().redirects().follow(false).contentType(ContentType.URLENC)
                 .formParam("title", title)
                 .formParam("courseWeek", courseWeek)
                 .formParam("tags", tags)
@@ -546,6 +549,11 @@ class NotePageResourceTest {
 
     private static RequestSpecification html() {
         return given().accept(ContentType.HTML);
+    }
+
+    /** A state-changing page request with the CSRF cookie and token header, as htmx sends it. */
+    private static RequestSpecification withCsrf() {
+        return PageCsrf.of("/notes/new").header(html());
     }
 
     private static int count(String text, String needle) {

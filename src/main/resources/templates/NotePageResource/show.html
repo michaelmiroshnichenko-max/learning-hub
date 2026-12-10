@@ -14,6 +14,7 @@
     <span>Status</span> <span class="badge {note.status}">{note.status}</span>
     <form action="/notes/{note.id}/status" method="post"
           hx-post="/notes/{note.id}/status" hx-target="#status" hx-swap="outerHTML">
+        <input type="hidden" name="{inject:csrf.parameterName}" value="{inject:csrf.token}">
         {#for s in note.status.others}
         <button type="submit" name="status" value="{s}">Mark {s}</button>
         {/for}
