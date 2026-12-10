@@ -14,6 +14,8 @@ import org.htmlunit.WebClient;
 import org.htmlunit.html.HtmlPage;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * An htmx request (HX-Request: true) without a valid session gets 499 instead of a redirect to Keycloak, which
@@ -56,12 +58,22 @@ class HtmxSessionExpiryTest {
                 .then().statusCode(302);
     }
 
-    /**
-     * HtmlUnit's JavaScript engine cannot compile htmx 2, so the test fires the event htmx fires for a 499 (the
-     * htmx-config marks 4xx as errors: htmx:responseError) and checks that app.js reloads into the sign-in.
-     */
     @Test
-    void fr1_on499ThePageReloadsAndAsksForLoginAgain() throws Exception {
+    void fr1_historyRestoreRequestWithoutSessionGets499() {
+        given().header("HX-Request", "true").header("HX-History-Restore-Request", "true").redirects().follow(false)
+                .when().get("/notes?page=2")
+                .then().statusCode(499)
+                .header("Location", nullValue());
+    }
+
+    /**
+     * HtmlUnit's JavaScript engine cannot compile htmx 2, so the test fires the event htmx fires for a 499 and
+     * checks that app.js reloads into the sign-in: htmx:responseError for a request (the htmx-config marks 4xx
+     * as errors), htmx:historyCacheMissLoadError for a back/forward history restore.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"htmx:responseError", "htmx:historyCacheMissLoadError"})
+    void fr1_on499ThePageReloadsAndAsksForLoginAgain(String event) throws Exception {
         try (WebClient browser = TestBrowser.open()) {
             browser.getOptions().setJavaScriptEnabled(true);
             HtmlPage list = (HtmlPage) TestBrowser.signIn(browser, notes, "alice", "alice");
@@ -69,7 +81,7 @@ class HtmxSessionExpiryTest {
             // Both the app session and the Keycloak SSO session have expired.
             browser.getCookieManager().clearCookies();
 
-            list.executeJavaScript(responseError(499));
+            list.executeJavaScript(htmxError(event, 499));
             browser.waitForBackgroundJavaScript(5_000);
 
             HtmlPage current = (HtmlPage) browser.getCurrentWindow().getEnclosedPage();
@@ -77,21 +89,22 @@ class HtmxSessionExpiryTest {
         }
     }
 
-    @Test
-    void fr1_otherErrorsDoNotReloadThePage() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"htmx:responseError", "htmx:historyCacheMissLoadError"})
+    void fr1_otherErrorsDoNotReloadThePage(String event) throws Exception {
         try (WebClient browser = TestBrowser.open()) {
             browser.getOptions().setJavaScriptEnabled(true);
             HtmlPage list = (HtmlPage) TestBrowser.signIn(browser, notes, "alice", "alice");
 
-            list.executeJavaScript(responseError(500));
+            list.executeJavaScript(htmxError(event, 500));
             browser.waitForBackgroundJavaScript(1_000);
 
             assertSame(list, browser.getCurrentWindow().getEnclosedPage());
         }
     }
 
-    private static String responseError(int status) {
-        return "document.getElementById('results').dispatchEvent(new CustomEvent('htmx:responseError',"
+    private static String htmxError(String event, int status) {
+        return "document.getElementById('results').dispatchEvent(new CustomEvent('" + event + "',"
                 + " {bubbles: true, detail: {xhr: {status: " + status + "}}}));";
     }
 }
