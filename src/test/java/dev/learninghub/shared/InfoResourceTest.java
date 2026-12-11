@@ -22,4 +22,13 @@ class InfoResourceTest {
                 .body("name", equalTo("learning-hub"))
                 .body("version", equalTo(projectVersion));
     }
+
+    @Test
+    void commitDefaultsToDevWhenAppCommitIsNotSet() {
+        given()
+                .when().get("/api/info")
+                .then()
+                .statusCode(200)
+                .body("commit", equalTo("dev"));
+    }
 }

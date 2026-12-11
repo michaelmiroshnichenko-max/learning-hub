@@ -34,7 +34,7 @@ The app listens on http://localhost:8080 with live reload.
 
 | URL | Purpose |
 |-----|---------|
-| http://localhost:8080/api/info | Application name and version |
+| http://localhost:8080/api/info | Application name, version and commit |
 | http://localhost:8080/q/health | Health check (liveness and readiness) |
 | http://localhost:8080/q/openapi | OpenAPI document |
 | http://localhost:8080/q/swagger-ui | Swagger UI (dev mode only) |

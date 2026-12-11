@@ -165,7 +165,7 @@ with a valid token but without the role it returns 403 (FR-1, FR-2, FR-9). Roles
 | GET | `/api/tags` | user | 200 array of `{id, name}` | 401, 403 | Own tags, sorted by name | FR-4, FR-9 | S2 |
 | DELETE | `/api/tags/{id}` | user | 204 | 401, 403, 404 | Delete own tag and unlink it from notes (ADR 0005) | FR-4, FR-9 | S2 |
 | GET | `/api/admin/stats` | admin | 200 `{accounts, enabledAccounts, notes, tags}` | 401, 403 | Totals over all users; no per-user values, titles, bodies or tag names (OQ-22) | FR-10, FR-9 | S3c (done) |
-| GET | `/api/info` | anonymous | 200 `{name, version}` | — | Application name and version | — | S0 |
+| GET | `/api/info` | anonymous | 200 `{name, version, commit}` | — | Application name, version and deployed commit (`APP_COMMIT`, default `dev`) | — | S0 |
 
 `ownerId` in a note request body gives 422 with `field` = `ownerId`, even when it equals the current
 user's id (FR-9). The request records have no owner field; the resource rejects such a body instead of
