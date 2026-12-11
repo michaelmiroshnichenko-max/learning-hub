@@ -1,0 +1,80 @@
+# Local production-like stack: the app image, PostgreSQL and Keycloak in production mode (no Dev Services,
+# no start-dev). Secrets come from deploy/.env (see .env.example). Usage: deploy/README.md.
+name: learning-hub-local
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in deploy/.env}
+      LEARNINGHUB_DB_PASSWORD: ${LEARNINGHUB_DB_PASSWORD:?set in deploy/.env}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set in deploy/.env}
+    volumes:
+      - ./postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d learninghub && pg_isready -U postgres -d keycloak"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    mem_limit: 512m
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.7.4
+    command: ["start", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set in deploy/.env}
+      # Browsers use localhost:8180; the app uses keycloak:8080 for back-channel calls. Tokens always carry the
+      # frontend issuer, which the app reads from the discovery document.
+      KC_HOSTNAME: http://localhost:8180
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:?set in deploy/.env}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:?set in deploy/.env}
+    volumes:
+      # Dev/test realm (S5 settings, users alice..erin): local use only, never in production (NFR-12).
+      - ../src/dev/keycloak/learning-hub-realm.json:/opt/keycloak/data/import/learning-hub-realm.json:ro
+    ports:
+      - "8180:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      # The image has no curl; ask the management port with bash.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    mem_limit: 1g
+
+  app:
+    image: learning-hub:local
+    environment:
+      QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://postgres:5432/learninghub
+      QUARKUS_DATASOURCE_USERNAME: learninghub
+      QUARKUS_DATASOURCE_PASSWORD: ${LEARNINGHUB_DB_PASSWORD:?set in deploy/.env}
+      QUARKUS_OIDC_AUTH_SERVER_URL: http://keycloak:8080/realms/learning-hub
+      QUARKUS_OIDC_CREDENTIALS_SECRET: ${QUARKUS_OIDC_CREDENTIALS_SECRET:?set in deploy/.env}
+    ports:
+      # Must stay 8080: the realm's learning-hub-web redirect URIs point to localhost:8080.
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8080/q/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    mem_limit: 512m
+
+volumes:
+  postgres-data:
