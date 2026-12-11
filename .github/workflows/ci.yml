@@ -37,3 +37,50 @@ jobs:
       # and clients would see a stale contract. Fix: run ./mvnw verify locally and commit docs/openapi/.
       - name: Check OpenAPI snapshot is up to date
         run: git diff --exit-code -- docs/openapi
+
+  # Publishes the JVM image to GHCR; see GitHub Docs "Publishing Docker images" (GitHub Packages).
+  image:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      # Tests already ran in the build job; this only produces target/quarkus-app for the Dockerfile.
+      - name: Package
+        run: ./mvnw --batch-mode package -DskipTests
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract image metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=sha,format=long,prefix=
+            type=raw,value=main
+
+      # context: . is required; the default Git context would not contain the packaged target/ directory.
+      - name: Build and push image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: src/main/docker/Dockerfile.jvm
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
